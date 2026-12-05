@@ -768,9 +768,13 @@ CREATE TABLE IF NOT EXISTS funcionarios (
 CREATE TABLE IF NOT EXISTS contribuintes_fiscais (
   empresa_id            TEXT PRIMARY KEY REFERENCES empresas(id) ON DELETE CASCADE,
   denominacao_social    TEXT,
+  nome_comercial        TEXT,
   nif                   TEXT,
+  natureza_juridica     TEXT,
   sede_fiscal           TEXT,
   endereco              TEXT,
+  telefone              TEXT,
+  email                 TEXT,
   regime_iva            TEXT,
   actividade_economica  TEXT,
   software_nome         TEXT NOT NULL DEFAULT 'LUGAFARMA',

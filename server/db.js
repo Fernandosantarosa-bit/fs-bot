@@ -41,6 +41,12 @@ db.exec("UPDATE utilizadores SET email_confirmado = 1 WHERE token_confirmacao_ha
 
 /* Facturacao: colunas adicionais no documento (adquirente completo, venda, pagamento). */
 garantirColuna("documentos_fiscais", "adquirente_endereco", "TEXT");
+
+/* FS TRADING facturacao: colunas adicionais no contribuinte fiscal. */
+garantirColuna("contribuintes_fiscais", "nome_comercial", "TEXT");
+garantirColuna("contribuintes_fiscais", "natureza_juridica", "TEXT");
+garantirColuna("contribuintes_fiscais", "telefone", "TEXT");
+garantirColuna("contribuintes_fiscais", "email", "TEXT");
 garantirColuna("documentos_fiscais", "adquirente_telefone", "TEXT");
 garantirColuna("documentos_fiscais", "adquirente_email", "TEXT");
 garantirColuna("documentos_fiscais", "venda_id", "TEXT");
