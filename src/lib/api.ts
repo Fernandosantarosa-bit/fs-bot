@@ -139,7 +139,9 @@ export async function pedir<T>(caminho: string, opcoes: OpcoesPedido = {}): Prom
 export function pode(sessao: Sessao | null, permissao: string) {
   if (!sessao) return false;
   if (sessao.permissoes.includes("*") || sessao.permissoes.includes(permissao)) return true;
-  // Uma permissão de plataforma como "plataforma:*" cobre todas as acções
+  // "plataforma:*" cobre todas as permissões da plataforma (incluindo fs_trading.*).
+  if (sessao.permissoes.includes("plataforma:*")) return true;
+  // Uma permissão de plataforma como "plataforma:seguranca" cobre todas as acções
   // desse módulo (ex.: "plataforma:seguranca"). Sem isto, o superadministrador
   // só via o dashboard e perdia acesso às restantes secções do portal.
   const modulo = permissao.includes(":") ? permissao.slice(0, permissao.indexOf(":")) : null;
