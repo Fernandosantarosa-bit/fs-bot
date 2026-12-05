@@ -165,4 +165,12 @@ router.get("/admin/fs-mensagens/farmacias", exigirPermissaoPlataforma("fs_tradin
   res.json({ dados: farmacias });
 }));
 
+router.delete("/admin/fs-mensagens/limpar-testes", exigirAcessoPlataforma, assegurar((req, res) => {
+  const empresaId = empresaPlataformaId();
+  run(`DELETE FROM mensagens_fs_respostas WHERE mensagem_id IN (SELECT id FROM mensagens_fs WHERE empresa_id = ?)`, [empresaId]);
+  run(`DELETE FROM mensagens_fs_leituras WHERE mensagem_id IN (SELECT id FROM mensagens_fs WHERE empresa_id = ?)`, [empresaId]);
+  run(`DELETE FROM mensagens_fs WHERE empresa_id = ?`, [empresaId]);
+  res.json({ dados: { mensagem: "Dados de teste eliminados." } });
+}));
+
 export default router;
