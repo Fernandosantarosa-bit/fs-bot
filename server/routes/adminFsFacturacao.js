@@ -147,16 +147,4 @@ router.get("/admin/fs-facturacao/facturas/:id/pdf", exigirPermissaoPlataforma("f
   res.send(pdf);
 }));
 
-router.delete("/admin/fs-facturacao/limpar-testes", exigirPermissaoPlataforma("fs_trading.invoices.manage_settings"), erros((req, res) => {
-  const empresaId = empresaPlataformaId();
-  run(`DELETE FROM documentos_fiscais_linhas WHERE documento_id IN (SELECT id FROM documentos_fiscais WHERE empresa_id = ?)`, [empresaId]);
-  run(`DELETE FROM documentos_fiscais_eventos WHERE documento_id IN (SELECT id FROM documentos_fiscais WHERE empresa_id = ?)`, [empresaId]);
-  run(`DELETE FROM documentos_fiscais WHERE empresa_id = ?`, [empresaId]);
-  run(`DELETE FROM series_fiscais WHERE empresa_id = ?`, [empresaId]);
-  run(`DELETE FROM estabelecimentos_fiscais WHERE empresa_id = ?`, [empresaId]);
-  run(`DELETE FROM contribuintes_fiscais WHERE empresa_id = ?`, [empresaId]);
-  run(`DELETE FROM regimes_fiscais WHERE empresa_id = ?`, [empresaId]);
-  res.json({ dados: { mensagem: "Dados de teste eliminados." } });
-}));
-
 export default router;
