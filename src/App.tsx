@@ -32,6 +32,7 @@ import Utilizadores from "./pages/Utilizadores";
 import Empresa from "./pages/Empresa";
 import Faturacao from "./pages/Faturacao";
 import FacturacaoFs from "./pages/admin/FacturacaoFs";
+import MensagensFarmacia from "./pages/MensagensFarmacia";
 import Facturas from "./pages/Facturas";
 import FacturaImpressao from "./pages/FacturaImpressao";
 import Receitas from "./pages/Receitas";
@@ -138,6 +139,7 @@ export default function App() {
         <Route path="assistente" element={<AssistenteIA />} />
         <Route path="importacao" element={<Importacao />} />
         <Route path="configuracoes" element={<Configuracoes />} />
+        <Route path="mensagens-admin" element={<MensagensFarmacia />} />
         <Route path="assinatura" element={<Assinatura />} />
         <Route path="empresa" element={<Empresa />} />
       </Route>

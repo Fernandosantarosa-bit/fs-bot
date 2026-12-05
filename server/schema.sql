@@ -1723,3 +1723,45 @@ CREATE TABLE IF NOT EXISTS documentos_fiscais_impressoes (
 );
 CREATE INDEX IF NOT EXISTS idx_doc_impressoes_doc ON documentos_fiscais_impressoes (documento_id, criado_em);
 CREATE INDEX IF NOT EXISTS idx_doc_impressoes_empresa ON documentos_fiscais_impressoes (empresa_id, criado_em);
+
+/* --------------------------- MENSAGENS FS TRADING --------------------------- */
+CREATE TABLE IF NOT EXISTS mensagens_fs (
+  id TEXT PRIMARY KEY,
+  empresa_id TEXT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+  titulo TEXT NOT NULL,
+  conteudo TEXT NOT NULL,
+  prioridade TEXT NOT NULL DEFAULT 'normal',
+  destinatario_tipo TEXT NOT NULL DEFAULT 'todas',
+  destinatario_ids TEXT,
+  estado TEXT NOT NULL DEFAULT 'rascunho',
+  corrigida_por_id TEXT,
+  criado_por_id TEXT NOT NULL,
+  criado_por_nome TEXT,
+  criado_em TEXT NOT NULL,
+  enviado_em TEXT,
+  actualizado_em TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_mensagens_fs_empresa ON mensagens_fs (empresa_id, criado_em);
+CREATE INDEX IF NOT EXISTS idx_mensagens_fs_estado ON mensagens_fs (empresa_id, estado);
+
+CREATE TABLE IF NOT EXISTS mensagens_fs_leituras (
+  id TEXT PRIMARY KEY,
+  mensagem_id TEXT NOT NULL REFERENCES mensagens_fs(id) ON DELETE CASCADE,
+  empresa_id TEXT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+  lido INTEGER NOT NULL DEFAULT 0,
+  lido_em TEXT,
+  UNIQUE(mensagem_id, empresa_id)
+);
+CREATE INDEX IF NOT EXISTS idx_mensagens_fs_leituras_msg ON mensagens_fs_leituras (mensagem_id);
+CREATE INDEX IF NOT EXISTS idx_mensagens_fs_leituras_empresa ON mensagens_fs_leituras (empresa_id, lido);
+
+CREATE TABLE IF NOT EXISTS mensagens_fs_respostas (
+  id TEXT PRIMARY KEY,
+  mensagem_id TEXT NOT NULL REFERENCES mensagens_fs(id) ON DELETE CASCADE,
+  empresa_id TEXT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+  utilizador_id TEXT NOT NULL,
+  utilizador_nome TEXT,
+  conteudo TEXT NOT NULL,
+  criado_em TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mensagens_fs_respostas_msg ON mensagens_fs_respostas (mensagem_id, criado_em);

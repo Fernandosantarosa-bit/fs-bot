@@ -1,6 +1,6 @@
 import {
   BarChart3, BookOpen, Boxes, Building2, CalendarClock, ClipboardPlus, HelpCircle, LayoutDashboard,
-  Pill, ReceiptText, ScanLine, Settings2, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles,
+  Pill, ReceiptText, ScanLine, Send, Settings2, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles,
   Tag, Truck, Upload, UserCog, Users, Wallet, BadgeCheck, Tags, CreditCard,
 } from "lucide-react";
 
@@ -65,6 +65,12 @@ export const NAVEGACAO: Grupo[] = [
       { para: "/app/facturas", etiqueta: "Histórico de facturas", icone: ReceiptText, permissao: "fiscal:ler" },
       { para: "/app/tesouraria", etiqueta: "Tesouraria", icone: Wallet, permissao: "tesouraria:ler" },
       { para: "/app/contabilidade", etiqueta: "Contabilidade", icone: BookOpen, permissao: "contabilidade:ler" },
+    ],
+  },
+  {
+    grupo: "Comunicação",
+    itens: [
+      { para: "/app/mensagens-admin", etiqueta: "Mensagens da Administração", icone: Send, permissao: "dashboard:ler" },
     ],
   },
   {

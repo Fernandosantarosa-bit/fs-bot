@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { ErroApi, lerSessao, pedir, pode } from "../lib/api";
 import FacturacaoFs from "./admin/FacturacaoFs";
+import MensagensFs from "./admin/MensagensFs";
 import { useAuth } from "../lib/auth";
 import { dataAO, dataHoraAO, hojeAo, kz, kzInput, paraCentavos } from "../lib/format";
 import {
@@ -22,7 +23,7 @@ import DashboardCharts from "../components/admin/DashboardCharts";
 
 type Aba = "dashboard" | "farmacias" | "organizacoes" | "utilizadores" | "planos" | "subscricoes" | "pagamentos" | "licencas"
   | "suporte" | "notificacoes" | "integracoes" | "configuracoes" | "auditoria" | "monitorizacao" | "backups" | "relatorios"
-  | "seguranca" | "membros" | "convites" | "portal" | "facturacao_fs";
+  | "seguranca" | "membros" | "convites" | "portal" | "facturacao_fs" | "mensagens_fs";
 
 const ABAS: { id: Aba; rotulo: string; grupo: string; icone: typeof LayoutDashboard }[] = [
   { id: "dashboard", rotulo: "Dashboard executivo", grupo: "Visão geral", icone: LayoutDashboard },
@@ -46,9 +47,10 @@ const ABAS: { id: Aba; rotulo: string; grupo: string; icone: typeof LayoutDashbo
   { id: "configuracoes", rotulo: "Configurações", grupo: "Sistema", icone: Settings2 },
   { id: "portal", rotulo: "Portal FS TRADING", grupo: "Sistema", icone: Globe },
   { id: "facturacao_fs", rotulo: "FACTURAS", grupo: "Gestão", icone: ReceiptText },
+  { id: "mensagens_fs", rotulo: "Mensagens", grupo: "Comunicação", icone: Send },
 ];
 
-const GRUPOS = ["Visão geral", "Gestão", "Comercial", "Operação", "Controlo", "Sistema"];
+const GRUPOS = ["Visão geral", "Gestão", "Comercial", "Operação", "Comunicação", "Controlo", "Sistema"];
 
 const PERMISSAO_ABA: Record<Aba, string> = {
   dashboard: "plataforma:painel:ler",
@@ -72,6 +74,7 @@ const PERMISSAO_ABA: Record<Aba, string> = {
   convites: "plataforma:membros:ler",
   portal: "plataforma:painel:ler",
   facturacao_fs: "fs_trading.invoices.view",
+  mensagens_fs: "fs_trading.invoices.view",
 };
 
 interface Paginacao {
@@ -2586,6 +2589,7 @@ export default function Admin() {
             {aba === "convites" && <SecaoConvites />}
             {aba === "portal" && <SecaoPortalFSTrading />}
             {aba === "facturacao_fs" && <FacturacaoFs />}
+            {aba === "mensagens_fs" && <MensagensFs />}
           </div>
         </main>
         <RodapeInstitucional />

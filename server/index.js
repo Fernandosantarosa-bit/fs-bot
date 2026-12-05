@@ -23,6 +23,8 @@ import rotasPainel from "./routes/painel.js";
 import rotasFiscal from "./routes/fiscal.js";
 import rotasFacturas from "./routes/facturas.js";
 import rotasAdminFsFacturacao from "./routes/adminFsFacturacao.js";
+import rotasAdminFsMensagens from "./routes/adminFsMensagens.js";
+import rotasMensagensFs from "./routes/mensagensFs.js";
 import rotasAgt from "./routes/agt.js";
 import rotasSaft from "./routes/saft.js";
 import rotasIntegridade from "./routes/integridade.js";
@@ -176,6 +178,8 @@ app.use(
   rotasFiscal,
   rotasFacturas,
   rotasAdminFsFacturacao,
+  rotasAdminFsMensagens,
+  rotasMensagensFs,
   rotasAgt,
   rotasSaft,
   rotasIntegridade,
