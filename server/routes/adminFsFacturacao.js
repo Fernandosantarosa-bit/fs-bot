@@ -47,9 +47,9 @@ router.post("/admin/fs-facturacao/contribuinte", exigirPermissaoPlataforma("fs_t
     vals.push(empresaId);
     run(`UPDATE contribuintes_fiscais SET ${sets.join(", ")} WHERE empresa_id = ?`, vals);
   } else {
-    run(`INSERT INTO contribuintes_fiscais (id, empresa_id, denominacao_social, nome_comercial, nif, natureza_juridica, sede_fiscal, endereco, telefone, email, regime_iva, actividade_economica, software_nome, software_versao, estado_validacao)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [novoId(), empresaId, b.denominacao_social ?? null, b.nome_comercial ?? "FS TRADING", b.nif ?? null, b.natureza_juridica ?? null,
+    run(`INSERT INTO contribuintes_fiscais (empresa_id, denominacao_social, nome_comercial, nif, natureza_juridica, sede_fiscal, endereco, telefone, email, regime_iva, actividade_economica, software_nome, software_versao, estado_validacao)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [empresaId, b.denominacao_social ?? null, b.nome_comercial ?? "FS TRADING", b.nif ?? null, b.natureza_juridica ?? null,
        b.sede_fiscal ?? null, b.endereco ?? null, b.telefone ?? null, b.email ?? null, b.regime_iva ?? null, b.actividade_economica ?? null,
        b.software_nome ?? "LUGAFARMA", b.software_versao ?? "1.0", b.estado_validacao ?? "nao_submetido"]);
   }
