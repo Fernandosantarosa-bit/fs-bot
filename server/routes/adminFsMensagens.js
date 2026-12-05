@@ -166,4 +166,3 @@ router.get("/admin/fs-mensagens/farmacias", exigirPermissaoPlataforma("fs_tradin
 }));
 
 export default router;
-path
