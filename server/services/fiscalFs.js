@@ -46,7 +46,7 @@ export function emitirDocumentoFs(empresaId, utilizador, dados) {
           adquirente_telefone, adquirente_email, moeda, subtotal_centavos, imposto_centavos, total_centavos,
           estado, hash_integridade, hash_anterior, software_nome, software_versao, utilizador_id, utilizador_nome,
           forma_pagamento)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [documentoId, empresaId, null, estabelecimento.id, serie.id, dados.tipo, serie.prefixo, numero, sequencial,
        serie.ano, dataEmissao, emitidoEm, localOperacao ? String(localOperacao).slice(0, 180) : null,
        adquirenteNome, adquirenteNif, adquirenteEndereco, adquirenteTelefone, adquirenteEmail, "AOA",
