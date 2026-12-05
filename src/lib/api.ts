@@ -11,6 +11,9 @@ export interface Empresa {
   moeda: string;
   fuso_horario: string;
   nif?: string | null;
+  trial_inicio?: string | null;
+  trial_fim?: string | null;
+  trial_atribuido?: number;
 }
 
 export interface Sessao {
@@ -122,6 +125,14 @@ export async function pedir<T>(caminho: string, opcoes: OpcoesPedido = {}): Prom
       throw new ErroApi(resposta.status, "Resposta inesperada do servidor.");
     }
   }
+  // Bloqueio por período experimental expirado ou assinatura vencida.
+  if (resposta.status === 403 && dados?.erro === "ACESSO_BLOQUEADO") {
+    if (!window.location.pathname.startsWith("/bloqueado")) {
+      window.location.href = "/bloqueado";
+    }
+    throw new ErroApi(403, dados?.mensagem ?? "Acesso bloqueado.", dados?.detalhes);
+  }
+
   if (!resposta.ok) {
     const mensagem = dados?.erro
       ?? (resposta.status === 405

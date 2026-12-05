@@ -59,7 +59,7 @@ function verificarBloqueio(chave) {
 function contextoDeAcesso(utilizador, empresaId, ambito = "farmacia") {
   const membro = get(
     `SELECT m.id, m.empresa_id, m.papel, m.permissoes_extra, e.nome AS empresa_nome, e.moeda, e.fuso_horario,
-            e.nif AS empresa_nif, e.tipo AS empresa_tipo
+            e.nif AS empresa_nif, e.tipo AS empresa_tipo, e.trial_inicio, e.trial_fim, e.trial_atribuido
        FROM membros_empresa m JOIN empresas e ON e.id = m.empresa_id
       WHERE m.utilizador_id = ? AND m.ativo = 1 AND e.ativo = 1 AND e.tipo = ?
       ORDER BY CASE WHEN m.empresa_id = ? THEN 0 ELSE 1 END, m.criado_em`,
@@ -90,6 +90,7 @@ function respostaSessao(utilizador, empresaId, ambito = "farmacia", expiracao = 
     empresa: {
       id: membro.empresa_id, nome: membro.empresa_nome, tipo: membro.empresa_tipo,
       moeda: membro.moeda, fuso_horario: membro.fuso_horario, nif: membro.empresa_nif,
+      trial_inicio: membro.trial_inicio, trial_fim: membro.trial_fim, trial_atribuido: membro.trial_atribuido,
     },
     papel: membro.papel,
     permissoes: ambito === "plataforma"
@@ -125,9 +126,11 @@ router.post("/registo", assegurar((req, res) => {
   const expiraEm = new Date(Date.now() + TOKEN_EXPIRA_MS).toISOString();
 
   const estadoEmpresa = devMode ? "aprovada" : "pendente_aprovacao";
+  const trialInicio = new Date().toISOString();
+  const trialFim = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
   run(
-    `INSERT INTO empresas (id, nome, nif, telefone, email, estado) VALUES (?,?,?,?,?,?)`,
-    [empresaId, empresaNome, texto(req.body?.nif, "nif", { max: 30 }), texto(req.body?.telefone, "telefone", { max: 30 }), mail, estadoEmpresa],
+    `INSERT INTO empresas (id, nome, nif, telefone, email, estado, trial_inicio, trial_fim, trial_atribuido) VALUES (?,?,?,?,?,?,?,?,?)`,
+    [empresaId, empresaNome, texto(req.body?.nif, "nif", { max: 30 }), texto(req.body?.telefone, "telefone", { max: 30 }), mail, estadoEmpresa, trialInicio, trialFim, 1],
   );
   // Em producao: inactivo ate confirmar email. Em desenvolvimento: activo.
   if (devMode) {

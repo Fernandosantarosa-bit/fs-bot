@@ -10,6 +10,7 @@ import SobrePlataforma from "./pages/SobrePlataforma";
 import Contactos from "./pages/Contactos";
 import Demonstracao from "./pages/Demonstracao";
 import Entrar from "./pages/Entrar";
+import Bloqueado from "./pages/Bloqueado";
 import Recuperar from "./pages/Recuperar";
 import Dashboard from "./pages/Dashboard";
 import POS from "./pages/POS";
@@ -84,6 +85,7 @@ export default function App() {
       <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/entrar" element={<Entrar />} />
+      <Route path="/bloqueado" element={<Bloqueado />} />
       <Route path="/admin/entrar" element={<AdminEntrar />} />
       <Route path="/fs-admin/entrar" element={<AdminEntrar />} />
       <Route path="/fs-admin/primeiro-acesso" element={<PrimeiroAcessoFS />} />

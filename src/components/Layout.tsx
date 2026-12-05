@@ -52,6 +52,7 @@ export default function Layout() {
   const [alertas, setAlertas] = useState<Alerta[]>([]);
   const [avisosSistema, setAvisosSistema] = useState<{ id: string; titulo: string; conteudo: string; tipo: string }[]>([]);
   const [alertaSubscricao, setAlertaSubscricao] = useState<string | null>(null);
+  const [bannerTrial, setBannerTrial] = useState<{ texto: string; tom: "info" | "aviso" | "erro"; restante?: string } | null>(null);
 
   const actualizarPendentes = useCallback(() => {
     contarFila().then(setPendentes).catch(() => undefined);
@@ -204,6 +205,66 @@ export default function Layout() {
       .catch(() => undefined);
     return () => { cancelado = true; };
   }, [temPermissao]);
+
+  // Banner de período experimental / assinatura
+  useEffect(() => {
+    if (!temPermissao("configuracoes:ler")) return;
+    let cancelado = false;
+    const calcular = async () => {
+      try {
+        const r = await pedir<{ dados: { subscricao: any } }>("/subscricoes/actual");
+        if (cancelado) return;
+        const s = r?.dados?.subscricao;
+        const empresa = sessao?.empresa;
+        // Verificar trial
+        const trialFim = (empresa as any)?.trial_fim;
+        if (trialFim && (!s || s.estado !== "activa")) {
+          const fim = new Date(trialFim);
+          const agora = new Date();
+          const diff = fim.getTime() - agora.getTime();
+          if (diff <= 0) {
+            setBannerTrial({ texto: "O seu período experimental terminou. Escolha um pacote para reativar o acesso.", tom: "erro" });
+            return;
+          }
+          const dias = Math.floor(diff / (1000 * 60 * 60 * 24));
+          const horas = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+          const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+          const restante = `${dias}d ${horas}h ${mins}m`;
+          if (dias >= 4) {
+            setBannerTrial({ texto: "Bem-vindo ao LUGAFARMA! Está a utilizar o período experimental gratuito de 5 dias.", tom: "info", restante });
+          } else if (dias >= 2) {
+            setBannerTrial({ texto: `Atenção! Faltam ${dias} dias para terminar o seu período gratuito.`, tom: "aviso", restante });
+          } else if (dias === 1) {
+            setBannerTrial({ texto: "O seu período experimental termina amanhã. Escolha um pacote para continuar a utilizar o LUGAFARMA.", tom: "aviso", restante });
+          } else if (horas > 0) {
+            setBannerTrial({ texto: `Atenção! Faltam ${horas} horas para terminar o seu período experimental.`, tom: "erro", restante });
+          } else {
+            setBannerTrial({ texto: "Último dia! O seu acesso gratuito termina hoje.", tom: "erro", restante });
+          }
+          return;
+        }
+        // Assinatura activa
+        if (s && s.estado === "activa" && s.fim) {
+          const fim = new Date(s.fim);
+          const agora = new Date();
+          const diff = fim.getTime() - agora.getTime();
+          const dias = Math.ceil(diff / (1000 * 60 * 60 * 24));
+          if (dias <= 3 && dias >= 0) {
+            setBannerTrial({ texto: `A sua assinatura do plano ${s.plano_nome ?? ""} vence em ${dias} dia(s). Renove atempadamente.`, tom: "aviso", restante: `${dias} dias` });
+          } else {
+            setBannerTrial(null);
+          }
+        } else {
+          setBannerTrial(null);
+        }
+      } catch {
+        // ignore
+      }
+    };
+    void calcular();
+    const intervalo = setInterval(() => void calcular(), 60000);
+    return () => { cancelado = true; clearInterval(intervalo); };
+  }, [temPermissao, sessao]);
 
   useEffect(() => {
     const aoTeclar = (evento: KeyboardEvent) => {
@@ -547,6 +608,19 @@ export default function Layout() {
                 <strong>{aviso.titulo}:</strong> {aviso.conteudo}
               </p>
             ))}
+          </div>
+        )}
+        {bannerTrial && (
+          <div className={`border-b px-4 py-2 text-[12px] font-medium sm:px-6 ${
+            bannerTrial.tom === "erro"
+              ? "border-red-500/20 bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-300"
+              : bannerTrial.tom === "aviso"
+                ? "border-amber-500/20 bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300"
+                : "border-blue-500/20 bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-300"
+          }`}>
+            {bannerTrial.texto}
+            {bannerTrial.restante && <span className="ml-2 font-bold">({bannerTrial.restante})</span>}
+            <Link to="/app/assinatura" className="ml-3 underline">Escolher Pacote</Link>
           </div>
         )}
         {alertaSubscricao && (

@@ -2,7 +2,7 @@ import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { autenticar } from "./auth.js";
+import { autenticar, verificarAcessoOperacional } from "./auth.js";
 import { caminhoBaseDados, all as dbAll, run as dbRun } from "./db.js";
 import { ErroApi, erro403 } from "./erros.js";
 import rotasAuth from "./routes/auth.js";
@@ -164,6 +164,7 @@ app.use(
     }
     next();
   },
+  verificarAcessoOperacional,
   rotasClientes,
   rotasCadastros,
   rotasCompras,

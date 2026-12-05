@@ -364,7 +364,8 @@ export function autenticar(req, _res, next) {
 
     const membro = get(
       `SELECT m.id, m.empresa_id, m.papel, m.permissoes_extra, m.permissoes_justificacao,
-              e.nome AS empresa_nome, e.moeda, e.fuso_horario, e.tipo AS empresa_tipo
+              e.nome AS empresa_nome, e.moeda, e.fuso_horario, e.tipo AS empresa_tipo,
+              e.trial_inicio, e.trial_fim, e.trial_atribuido
          FROM membros_empresa m
          JOIN empresas e ON e.id = m.empresa_id
         WHERE m.utilizador_id = ? AND m.empresa_id = ? AND m.ativo = 1 AND e.ativo = 1`,
@@ -510,4 +511,30 @@ export function exigirAdminPlataforma(req, _res, next) {
     return next(erro403("Acesso exclusivo à administração da FS TRADING."));
   }
   next();
+}
+
+export function verificarAcessoOperacional(req, res, next) {
+  if (!req.auth) return next();
+  if (req.auth.ambito === "plataforma") return next();
+  const empresaId = req.auth.empresaId;
+  const empresa = get(`SELECT trial_inicio, trial_fim, trial_atribuido FROM empresas WHERE id = ?`, [empresaId]);
+  if (!empresa) return next();
+  const sub = get(`SELECT estado, fim FROM subscricoes WHERE empresa_id = ? ORDER BY criado_em DESC LIMIT 1`, [empresaId]);
+  const agora = new Date();
+  let bloqueado = false;
+  if (sub && (sub.estado === "activa" || sub.estado === "ativo")) {
+    if (sub.fim) {
+      const fim = new Date(sub.fim);
+      if (agora > new Date(fim.getTime() + 7 * 24 * 60 * 60 * 1000)) bloqueado = true;
+    }
+  } else {
+    if (empresa.trial_atribuido === 1 && empresa.trial_fim) {
+      if (agora > new Date(empresa.trial_fim)) bloqueado = true;
+    }
+  }
+  if (!bloqueado) return next();
+  const path = req.path || "";
+  const permitidas = ["/auth/", "/subscricoes/", "/eu", "/suporte/", "/empresas", "/mensagens-fs"];
+  if (permitidas.some((p) => path.startsWith(p))) return next();
+  return res.status(403).json({ erro: "ACESSO_BLOQUEADO", mensagem: "O seu período gratuito terminou. Escolha um pacote para reativar o acesso." });
 }

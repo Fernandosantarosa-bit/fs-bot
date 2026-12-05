@@ -548,6 +548,9 @@ try {
 }
 
 garantirColuna("empresas", "subscricao_id", "TEXT");
+garantirColuna("empresas", "trial_inicio", "TEXT");
+garantirColuna("empresas", "trial_fim", "TEXT");
+garantirColuna("empresas", "trial_atribuido", "INTEGER NOT NULL DEFAULT 0");
 
 /* Preencher preços normal/promocional/anual nos planos existentes (idempotente). */
 try {
