@@ -7,10 +7,6 @@ import { auditar } from "../services/auditoria.js";
 const router = Router();
 router.use("/admin/fs-mensagens", exigirAcessoPlataforma);
 
-const erros = (fn) => (req, res, next) => {
-  Promise.resolve(fn(req, res, next)).catch(next);
-};
-
 function empresaPlataformaId() {
   const e = get(`SELECT id FROM empresas WHERE tipo = 'plataforma' AND ativo = 1 ORDER BY criado_em LIMIT 1`);
   if (!e) throw erro400("Organizacao FS TRADING nao encontrada.");

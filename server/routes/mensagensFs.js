@@ -1,11 +1,9 @@
 import { Router } from "express";
 import { all, get, run, agoraISO, novoId } from "../db.js";
 import { texto, erro400, erro404 } from "../erros.js";
-import { exigirAutenticacao } from "../auth.js";
 import { auditar } from "../services/auditoria.js";
 
 const router = Router();
-router.use("/mensagens-fs", exigirAutenticacao);
 
 // Listar mensagens recebidas pela farmacia
 router.get("/mensagens-fs", (req, res, next) => {
