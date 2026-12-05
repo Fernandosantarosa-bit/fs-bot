@@ -1,17 +1,90 @@
 <!doctype html>
-<html lang="pt">
+<html lang="pt-AO">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FS Bot — Painel de Sinais</title>
+    <meta name="theme-color" content="#0B3D0B" />
+    <meta
+      name="description"
+      content="LUGAFARMA — software de gestão de farmácias em Angola. Gestão de stock de medicamentos, controlo de validades, facturação, vendas e operação farmacêutica."
+    />
+    <meta name="keywords" content="software de gestão de farmácias, sistema de gestão farmacêutica, programa de facturação para farmácias, gestão de stock de medicamentos, controlo de validade de medicamentos, software para farmácias em Angola, gestão de farmácias em Angola, sistema de gestão de medicamentos" />
+    <meta name="robots" content="index, follow" />
+    <meta name="language" content="pt-AO" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="LUGAFARMA" />
+    <meta property="og:title" content="LUGAFARMA — Saúde Sempre ao Seu Alcance" />
+    <meta property="og:description" content="ERP farmacêutico da FS TRADING para gestão de stock, vendas, receitas e operação farmacêutica." />
+    <meta property="og:url" content="/" />
+    <meta property="og:locale" content="pt_AO" />
+    <meta property="og:image" content="/marca/og-image.png" />
+    <meta name="msapplication-TileColor" content="#0B3D0B" />
+    <meta name="apple-mobile-web-app-title" content="LUGAFARMA" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="LUGAFARMA — Saúde Sempre ao Seu Alcance" />
+    <meta name="twitter:image" content="/marca/og-image.png" />
+    <meta name="twitter:description" content="LUGAFARMA — software de gestão de farmácias em Angola: stock, validades, facturação e vendas." />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "name": "FS TRADING",
+            "url": "https://fstrading.freebuff.page/",
+            "brand": {
+              "@type": "Brand",
+              "name": "LUGAFARMA",
+              "logo": "/marca/lugafarma-logo.png"
+            }
+          },
+          {
+            "@type": "WebSite",
+            "name": "LUGAFARMA",
+            "inLanguage": "pt-AO",
+            "description": "Software de gestão de farmácias em Angola."
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "LUGAFARMA",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web",
+            "inLanguage": "pt-AO",
+            "description": "ERP farmacêutico para gestão de stock, validades, vendas e facturação."
+          }
+        ]
+      }
+    </script>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
       href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var escolha = localStorage.getItem("farmgest-tema") || "sistema";
+          var escuro = escolha === "escuro" ||
+            (escolha === "sistema" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (escuro) document.documentElement.classList.add("dark");
+        } catch (e) {}
+      })();
+    </script>
+    <title>LUGAFARMA — Saúde Sempre ao Seu Alcance</title>
+      <meta name="application-name" content="LUGAFARMA" />
   </head>
-  <body class="bg-graphite-950">
-    <div id="root"></div>
+  <body class="bg-app">
+    <div id="root" style="display:flex;align-items:center;justify-content:center;min-height:100vh;">
+      <img src="/marca/lugafarma-logo.webp" alt="LUGAFARMA — Saúde Sempre ao Seu Alcance" style="height:64px;width:auto;" />
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

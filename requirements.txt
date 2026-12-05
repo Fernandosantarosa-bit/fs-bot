@@ -1,8 +1,0 @@
-yfinance==0.2.40
-ccxt==4.3.40
-pandas==2.2.2
-numpy==1.26.4
-pandas-ta==0.3.14b0
-supabase==2.5.1
-python-dotenv==1.0.1
-apscheduler==3.10.4
