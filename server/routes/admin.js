@@ -57,6 +57,12 @@ router.use("/admin/pagamentos-subscricao", (req, res, next) => {
 router.use("/admin/descontos", exigirPermissaoPlataforma("plataforma:subscricoes:gerir"));
 router.use("/admin/membros", exigirPermissaoPlataforma("plataforma:membros:ler"));
 router.use("/admin/convites", exigirPermissaoPlataforma("plataforma:membros:ler"));
+router.use("/admin/trials", (req, res, next) => {
+  const permissao = req.method === "GET"
+    ? "plataforma:subscricoes:ler"
+    : "plataforma:subscricoes:gerir";
+  return exigirPermissaoPlataforma(permissao)(req, res, next);
+});
 router.use("/admin/organizacoes", exigirPermissaoPlataforma("plataforma:farmacias:ler"));
 router.use("/admin/notificacoes", exigirPermissaoPlataforma("plataforma:painel:ler"));
 router.use("/admin/monitorizacao", exigirPermissaoPlataforma("plataforma:seguranca"));
@@ -754,6 +760,130 @@ router.patch("/admin/subscricoes/:id", erros((req, res) => {
   );
   auditarAdmin(req, "admin.subscricao.actualizar", "subscricao", subscricao.id, { estado, fim });
   res.json({ dados: get(`SELECT * FROM subscricoes WHERE id = ?`, [subscricao.id]) });
+}));
+
+/* ------------------------ TRIALS E ASSINATURAS (FS TRADING) ---------------- */
+
+router.get("/admin/trials", erros((req, res) => {
+  const pag = paginacao(req);
+  const q = String(req.query.q ?? "").trim().toLowerCase();
+  const estadoFiltro = String(req.query.estado ?? "").trim();
+  const condicoes = ["e.tipo = 'farmacia'"];
+  const parametros = [];
+  if (q) {
+    condicoes.push("(LOWER(e.nome) LIKE ? OR LOWER(u.nome) LIKE ?)");
+    parametros.push(`%${q}%`, `%${q}%`);
+  }
+  if (estadoFiltro) {
+    condicoes.push("e.estado = ?");
+    parametros.push(estadoFiltro);
+  }
+  const where = condicoes.join(" AND ");
+  const agora = Date.now();
+  const total = get(`SELECT COUNT(*) AS n FROM empresas e LEFT JOIN membros_empresa m ON m.empresa_id = e.id AND m.ativo = 1 AND m.papel = 'proprietario' LEFT JOIN utilizadores u ON u.id = m.utilizador_id WHERE ${where}`, parametros).n;
+  const dados = all(
+    `SELECT e.id, e.nome AS empresa_nome, e.criado_em, e.trial_inicio, e.trial_fim, e.trial_atribuido, e.estado AS estado_empresa,
+            u.nome AS responsavel, u.email AS responsavel_email,
+            (SELECT s.estado FROM subscricoes s WHERE s.empresa_id = e.id ORDER BY s.criado_em DESC LIMIT 1) AS subscricao_estado,
+            (SELECT p.nome FROM subscricoes s LEFT JOIN planos_subscricao p ON p.id = s.plano_id WHERE s.empresa_id = e.id ORDER BY s.criado_em DESC LIMIT 1) AS plano_nome,
+            (SELECT s.fim FROM subscricoes s WHERE s.empresa_id = e.id ORDER BY s.criado_em DESC LIMIT 1) AS subscricao_fim,
+            (SELECT s.inicio FROM subscricoes s WHERE s.empresa_id = e.id ORDER BY s.criado_em DESC LIMIT 1) AS subscricao_inicio
+       FROM empresas e
+       LEFT JOIN membros_empresa m ON m.empresa_id = e.id AND m.ativo = 1 AND m.papel = 'proprietario'
+       LEFT JOIN utilizadores u ON u.id = m.utilizador_id
+      WHERE ${where}
+      ORDER BY e.criado_em DESC
+      LIMIT ? OFFSET ?`,
+    [...parametros, pag.limite, pag.offset],
+  ).map((r) => {
+    let tempoRestanteMs = 0;
+    let estadoTrial = "sem_trial";
+    if (r.trial_fim) {
+      const fim = new Date(r.trial_fim).getTime();
+      tempoRestanteMs = fim - agora;
+      if (tempoRestanteMs > 0) {
+        estadoTrial = tempoRestanteMs <= 48 * 60 * 60 * 1000 ? "TESTE_A_TERMINAR" : "TESTE_GRATUITO";
+      } else {
+        // trial expirado - verificar se tem subscricao activa
+        if (r.subscricao_estado === "activa") {
+          estadoTrial = "ASSINATURA_ATIVA";
+        } else {
+          estadoTrial = "TESTE_EXPIRADO";
+        }
+      }
+    }
+    // se tem subscricao activa, actualizar estado
+    if (r.subscricao_estado === "activa") {
+      const fimSub = r.subscricao_fim ? new Date(r.subscricao_fim).getTime() : 0;
+      if (fimSub > 0 && fimSub - agora <= 7 * 24 * 60 * 60 * 1000) {
+        estadoTrial = "ASSINATURA_A_TERMINAR";
+      } else if (fimSub > 0 && fimSub <= agora) {
+        estadoTrial = "ASSINATURA_EXPIRADA";
+      } else {
+        estadoTrial = "ASSINATURA_ATIVA";
+      }
+    }
+    // blocked: trial expired and no active subscription
+    if (estadoTrial === "TESTE_EXPIRADO") {
+      estadoTrial = "ACESSO_BLOQUEADO";
+    }
+    const dias = Math.floor(tempoRestanteMs / (1000 * 60 * 60 * 24));
+    const horas = Math.floor((tempoRestanteMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    const mins = Math.floor((tempoRestanteMs % (1000 * 60 * 60)) / (1000 * 60));
+    return {
+      ...r,
+      estado_trial: estadoTrial,
+      tempo_restante_ms: tempoRestanteMs,
+      tempo_restante_fmt: tempoRestanteMs > 0 ? `${dias}d ${horas}h ${mins}m` : "—",
+    };
+  });
+  res.json(respostaPaginada(dados, total, pag));
+}));
+
+router.get("/admin/trials/kpis", erros((_req, res) => {
+  const agora = new Date().toISOString();
+  const hoje = new Date().toISOString().slice(0, 10);
+  const em48h = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+  const em7d = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const totalFarmacias = get(`SELECT COUNT(*) AS n FROM empresas WHERE tipo = 'farmacia' AND ativo = 1`).n;
+  const emTrial = get(`SELECT COUNT(*) AS n FROM empresas WHERE tipo = 'farmacia' AND ativo = 1 AND trial_fim IS NOT NULL AND trial_fim > ? AND (SELECT COUNT(*) FROM subscricoes s WHERE s.empresa_id = empresas.id AND s.estado = 'activa') = 0`, [agora]).n;
+  const iniciadosHoje = get(`SELECT COUNT(*) AS n FROM empresas WHERE tipo = 'farmacia' AND ativo = 1 AND trial_inicio LIKE ?`, [`${hoje}%`]).n;
+  const aTerminar = get(`SELECT COUNT(*) AS n FROM empresas WHERE tipo = 'farmacia' AND ativo = 1 AND trial_fim IS NOT NULL AND trial_fim > ? AND trial_fim <= ? AND (SELECT COUNT(*) FROM subscricoes s WHERE s.empresa_id = empresas.id AND s.estado = 'activa') = 0`, [agora, em48h]).n;
+  const expirados = get(`SELECT COUNT(*) AS n FROM empresas WHERE tipo = 'farmacia' AND ativo = 1 AND trial_fim IS NOT NULL AND trial_fim <= ? AND (SELECT COUNT(*) FROM subscricoes s WHERE s.empresa_id = empresas.id AND s.estado = 'activa') = 0`, [agora]).n;
+  const bloqueados = expirados; // trial expired + no active subscription = blocked
+  const assinaturasActivas = get(`SELECT COUNT(DISTINCT empresa_id) AS n FROM subscricoes WHERE estado = 'activa'`).n;
+  const aVencer = get(`SELECT COUNT(DISTINCT empresa_id) AS n FROM subscricoes WHERE estado = 'activa' AND fim IS NOT NULL AND fim <= ?`, [em7d]).n;
+  const assinaturasExpiradas = get(`SELECT COUNT(DISTINCT empresa_id) AS n FROM subscricoes WHERE estado = 'expirada'`).n;
+  const conversao = totalFarmacias > 0 ? Math.round((assinaturasActivas / totalFarmacias) * 100) : 0;
+  res.json({ dados: {
+    total_farmacias: totalFarmacias,
+    em_trial: emTrial,
+    iniciados_hoje: iniciadosHoje,
+    a_terminar: aTerminar,
+    expirados,
+    bloqueados,
+    assinaturas_activas: assinaturasActivas,
+    a_vencer: aVencer,
+    assinaturas_expiradas: assinaturasExpiradas,
+    taxa_conversao: conversao,
+  } });
+}));
+
+router.patch("/admin/trials/:empresaId/estender", erros((req, res) => {
+  const empresa = exigirFarmacia(req.params.empresaId);
+  const dias = inteiro(req.body?.dias, "dias", { obrigatorio: true, min: 1, max: 365 });
+  const motivo = texto(req.body?.motivo, "motivo", { obrigatorio: true, max: 500 });
+  const trialActual = get(`SELECT trial_fim, trial_inicio FROM empresas WHERE id = ?`, [empresa.id]);
+  const base = trialActual?.trial_fim && new Date(trialActual.trial_fim) > new Date()
+    ? new Date(trialActual.trial_fim)
+    : new Date();
+  const novoFim = new Date(base.getTime() + dias * 24 * 60 * 60 * 1000).toISOString();
+  const novoInicio = trialActual?.trial_inicio ?? new Date().toISOString();
+  transacao(() => {
+    run(`UPDATE empresas SET trial_fim = ?, trial_atribuido = 1 WHERE id = ?`, [novoFim, empresa.id]);
+  });
+  auditarAdmin(req, "admin.trial.estender", "empresa", empresa.id, { dias, motivo, novoFim, anterior: trialActual?.trial_fim });
+  res.json({ dados: { empresa_id: empresa.id, trial_fim: novoFim, dias_adicionados: dias } });
 }));
 
 /* --------------------------------- LICENÇAS ------------------------------- */

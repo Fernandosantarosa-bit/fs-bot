@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Activity, Archive, BarChart3, Bell, Building2, CalendarDays, CheckCircle2,
+  Activity, Archive, BarChart3, Bell, Building2, CalendarDays, CheckCircle2, Clock,
   ChevronLeft, ChevronRight, CircleDollarSign, ClipboardList, CreditCard, Database, Download,
   FolderTree, Globe, KeyRound, LayoutDashboard, LifeBuoy, LockKeyhole, LogOut, Menu,
   Plug, Plus, ReceiptText, RefreshCw, Search, Send, Server, Settings2, ShieldAlert, ShieldCheck,
@@ -23,7 +23,7 @@ import DashboardCharts from "../components/admin/DashboardCharts";
 
 type Aba = "dashboard" | "farmacias" | "organizacoes" | "utilizadores" | "planos" | "subscricoes" | "pagamentos" | "licencas"
   | "suporte" | "notificacoes" | "integracoes" | "configuracoes" | "auditoria" | "monitorizacao" | "backups" | "relatorios"
-  | "seguranca" | "membros" | "convites" | "portal" | "facturacao_fs" | "mensagens_fs";
+  | "seguranca" | "membros" | "convites" | "portal" | "facturacao_fs" | "mensagens_fs" | "trials";
 
 const ABAS: { id: Aba; rotulo: string; grupo: string; icone: typeof LayoutDashboard }[] = [
   { id: "dashboard", rotulo: "Dashboard executivo", grupo: "Visão geral", icone: LayoutDashboard },
@@ -48,6 +48,7 @@ const ABAS: { id: Aba; rotulo: string; grupo: string; icone: typeof LayoutDashbo
   { id: "portal", rotulo: "Portal FS TRADING", grupo: "Sistema", icone: Globe },
   { id: "facturacao_fs", rotulo: "FACTURAS", grupo: "Gestão", icone: ReceiptText },
   { id: "mensagens_fs", rotulo: "Mensagens", grupo: "Comunicação", icone: Send },
+  { id: "trials", rotulo: "Testes e Assinaturas", grupo: "Comercial", icone: Clock },
 ];
 
 const GRUPOS = ["Visão geral", "Gestão", "Comercial", "Operação", "Comunicação", "Controlo", "Sistema"];
@@ -75,6 +76,7 @@ const PERMISSAO_ABA: Record<Aba, string> = {
   portal: "plataforma:painel:ler",
   facturacao_fs: "fs_trading.invoices.view",
   mensagens_fs: "fs_trading.invoices.view",
+  trials: "plataforma:subscricoes:ler",
 };
 
 interface Paginacao {
@@ -2404,6 +2406,258 @@ function SecaoPortalFSTrading() {
   );
 }
 
+interface TrialKpis {
+  total_farmacias: number;
+  em_trial: number;
+  iniciados_hoje: number;
+  a_terminar: number;
+  expirados: number;
+  bloqueados: number;
+  assinaturas_activas: number;
+  a_vencer: number;
+  assinaturas_expiradas: number;
+  taxa_conversao: number;
+}
+
+interface TrialRow {
+  id: string;
+  empresa_nome: string;
+  criado_em: string;
+  trial_inicio: string | null;
+  trial_fim: string | null;
+  trial_atribuido: number;
+  estado_empresa: string;
+  responsavel: string | null;
+  responsavel_email: string | null;
+  subscricao_estado: string | null;
+  plano_nome: string | null;
+  subscricao_fim: string | null;
+  subscricao_inicio: string | null;
+  estado_trial: string;
+  tempo_restante_ms: number;
+  tempo_restante_fmt: string;
+}
+
+function SecaoTrials() {
+  const [pesquisa, setPesquisa] = useState("");
+  const [filtroEstado, setFiltroEstado] = useState("");
+  const [pagina, setPagina] = useState(1);
+  const [kpis, setKpis] = useState<TrialKpis | null>(null);
+  const [linhas, setLinhas] = useState<TrialRow[]>([]);
+  const linhasFiltradas = filtroEstado ? linhas.filter((l) => l.estado_trial === filtroEstado) : linhas;
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
+  const [modalEstender, setModalEstender] = useState<TrialRow | null>(null);
+  const [diasEstender, setDiasEstender] = useState(5);
+  const [motivoEstender, setMotivoEstender] = useState("");
+  const [erroAcao, setErroAcao] = useState<string | null>(null);
+  const [aGuardar, setAGuardar] = useState(false);
+
+  const carregarKpis = useCallback(async () => {
+    try {
+      const r = await pedir<{ dados: TrialKpis }>("/admin/trials/kpis");
+      setKpis(r.dados);
+    } catch (e) {
+      setErro(mensagemErro(e));
+    }
+  }, []);
+
+  const carregarLinhas = useCallback(async () => {
+    setCarregando(true);
+    setErro(null);
+    try {
+      const params = new URLSearchParams();
+      params.set("page", String(pagina));
+      params.set("limit", "50");
+      if (pesquisa) params.set("q", pesquisa);
+      const r = await pedir<{ dados: TrialRow[]; total: number; paginas: number }>(`/admin/trials?${params.toString()}`);
+      setLinhas(r.dados ?? []);
+    } catch (e) {
+      setErro(mensagemErro(e));
+    } finally {
+      setCarregando(false);
+    }
+  }, [pagina, pesquisa, filtroEstado]);
+
+  useEffect(() => { void carregarKpis(); }, [carregarKpis]);
+  useEffect(() => { void carregarLinhas(); }, [carregarLinhas]);
+
+  const estender = async () => {
+    if (!modalEstender) return;
+    if (motivoEstender.trim().length < 5) {
+      setErroAcao("O motivo é obrigatório (mínimo 5 caracteres).");
+      return;
+    }
+    setAGuardar(true);
+    setErroAcao(null);
+    try {
+      await pedir(`/admin/trials/${modalEstender.id}/estender`, {
+        metodo: "PATCH",
+        corpo: { dias: diasEstender, motivo: motivoEstender.trim() },
+      });
+      setModalEstender(null);
+      setMotivoEstender("");
+      setDiasEstender(5);
+      await Promise.all([carregarKpis(), carregarLinhas()]);
+    } catch (e) {
+      setErroAcao(mensagemErro(e));
+    } finally {
+      setAGuardar(false);
+    }
+  };
+
+  const corEstado = (estado: string) => {
+    switch (estado) {
+      case "TESTE_GRATUITO": return "info";
+      case "TESTE_A_TERMINAR": return "aviso";
+      case "TESTE_EXPIRADO":
+      case "ACESSO_BLOQUEADO": return "erro";
+      case "ASSINATURA_ATIVA": return "sucesso";
+      case "ASSINATURA_A_TERMINAR": return "aviso";
+      case "ASSINATURA_EXPIRADA": return "erro";
+      default: return "info";
+    }
+  };
+
+  const labelEstado = (estado: string) => {
+    switch (estado) {
+      case "TESTE_GRATUITO": return "Teste gratuito";
+      case "TESTE_A_TERMINAR": return "Teste a terminar";
+      case "TESTE_EXPIRADO": return "Teste expirado";
+      case "ACESSO_BLOQUEADO": return "Acesso bloqueado";
+      case "ASSINATURA_ATIVA": return "Assinatura activa";
+      case "ASSINATURA_A_TERMINAR": return "Assinatura a terminar";
+      case "ASSINATURA_EXPIRADA": return "Assinatura expirada";
+      default: return estado;
+    }
+  };
+
+  return (
+    <Pagina
+      titulo="Gestão de Testes Gratuitos e Assinaturas"
+      descricao="Controlo operacional do período experimental de 5 dias e das assinaturas contratadas pelas farmácias."
+    >
+      {erro && <Alerta>{erro}</Alerta>}
+      {erroAcao && <Alerta>{erroAcao}</Alerta>}
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+        <Kpi etiqueta="Em teste" valor={String(kpis?.em_trial ?? 0)} detalhe="Teste gratuito activo" tom="sky" />
+        <Kpi etiqueta="Iniciados hoje" valor={String(kpis?.iniciados_hoje ?? 0)} detalhe="Novos registos" tom="mint" />
+        <Kpi etiqueta="A terminar" valor={String(kpis?.a_terminar ?? 0)} detalhe="Próximas 48h" tom="amber" />
+        <Kpi etiqueta="Expirados" valor={String(kpis?.expirados ?? 0)} detalhe="Sem assinatura" tom="amber" />
+        <Kpi etiqueta="Bloqueados" valor={String(kpis?.bloqueados ?? 0)} detalhe="Acesso bloqueado" tom="amber" />
+        <Kpi etiqueta="Assinaturas activas" valor={String(kpis?.assinaturas_activas ?? 0)} detalhe="Contratos vigentes" tom="mint" />
+        <Kpi etiqueta="A vencer" valor={String(kpis?.a_vencer ?? 0)} detalhe="Próximos 7 dias" tom="amber" />
+        <Kpi etiqueta="Assinaturas expiradas" valor={String(kpis?.assinaturas_expiradas ?? 0)} detalhe="Vencidas" tom="amber" />
+        <Kpi etiqueta="Taxa de conversão" valor={`${kpis?.taxa_conversao ?? 0}%`} detalhe="Trial → assinatura" tom="sky" />
+        <Kpi etiqueta="Total farmácias" valor={String(kpis?.total_farmacias ?? 0)} detalhe="Organizações" tom="navy" />
+      </div>
+
+      {/* Filtros */}
+      <Cartao>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
+            <input
+              type="search"
+              value={pesquisa}
+              onChange={(e) => { setPesquisa(e.target.value); setPagina(1); }}
+              placeholder="Pesquisar por farmácia ou responsável..."
+              className="w-full rounded-lg border border-line bg-surface pl-9 pr-3 py-2 text-sm"
+            />
+          </div>
+          <select
+            value={filtroEstado}
+            onChange={(e) => { setFiltroEstado(e.target.value); setPagina(1); }}
+            className="rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+          >
+            <option value="">Todos os estados</option>
+            <option value="TESTE_GRATUITO">Teste gratuito</option>
+            <option value="TESTE_A_TERMINAR">Teste a terminar</option>
+            <option value="ACESSO_BLOQUEADO">Acesso bloqueado</option>
+            <option value="ASSINATURA_ATIVA">Assinatura activa</option>
+            <option value="ASSINATURA_A_TERMINAR">Assinatura a terminar</option>
+            <option value="ASSINATURA_EXPIRADA">Assinatura expirada</option>
+          </select>
+        </div>
+      </Cartao>
+
+      {/* Tabela */}
+      <Cartao>
+        {carregando ? <Carregando /> : linhasFiltradas.length === 0 ? (
+          <Vazio titulo="Sem resultados" descricao="Nenhuma farmácia corresponde aos filtros." />
+        ) : (
+          <Tabela cabecalho={<tr>
+            <Th>Farmácia</Th>
+            <Th>Responsável</Th>
+            <Th>Registo</Th>
+            <Th>Início trial</Th>
+            <Th>Fim trial</Th>
+            <Th>Tempo restante</Th>
+            <Th>Estado</Th>
+            <Th>Pacote</Th>
+            <Th>Subscrição</Th>
+            <Th>Acções</Th>
+          </tr>}>
+            {linhasFiltradas.map((l) => (
+              <tr key={l.id}>
+                <Td className="font-medium">{l.empresa_nome}</Td>
+                <Td>{l.responsavel ?? "—"}</Td>
+                <Td>{dataAO(l.criado_em)}</Td>
+                <Td>{l.trial_inicio ? dataAO(l.trial_inicio) : "—"}</Td>
+                <Td>{l.trial_fim ? dataAO(l.trial_fim) : "—"}</Td>
+                <Td>{l.tempo_restante_fmt}</Td>
+                <Td><Selo tom={corEstado(l.estado_trial) as any}>{labelEstado(l.estado_trial)}</Selo></Td>
+                <Td>{l.plano_nome ?? "—"}</Td>
+                <Td>{l.subscricao_estado ?? "—"}</Td>
+                <Td>
+                  <Botao variante="secundario" onClick={() => { setModalEstender(l); setMotivoEstender(""); setDiasEstender(5); }}>
+                    Estender teste
+                  </Botao>
+                </Td>
+              </tr>
+            ))}
+          </Tabela>
+        )}
+      </Cartao>
+
+      {/* Modal estender */}
+      <Modal aberto={!!modalEstender} titulo="Estender período experimental" descricao={modalEstender ? `Farmácia: ${modalEstender.empresa_nome}` : ""} onFechar={() => setModalEstender(null)}>
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Dias a adicionar</label>
+            <input
+              type="number"
+              min={1}
+              max={365}
+              value={diasEstender}
+              onChange={(e) => setDiasEstender(Number(e.target.value))}
+              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Motivo (obrigatório)</label>
+            <textarea
+              value={motivoEstender}
+              onChange={(e) => setMotivoEstender(e.target.value)}
+              rows={3}
+              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+              placeholder="Indique o motivo da extensão..."
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Botao variante="secundario" onClick={() => setModalEstender(null)}>Cancelar</Botao>
+            <Botao onClick={estender} disabled={aGuardar}>
+              {aGuardar ? "A guardar..." : "Confirmar extensão"}
+            </Botao>
+          </div>
+        </div>
+      </Modal>
+    </Pagina>
+  );
+}
+
 export default function Admin() {
   const { sessao, sair } = useAuth();
   const navegar = useNavigate();
@@ -2590,6 +2844,7 @@ export default function Admin() {
             {aba === "portal" && <SecaoPortalFSTrading />}
             {aba === "facturacao_fs" && <FacturacaoFs />}
             {aba === "mensagens_fs" && <MensagensFs />}
+            {aba === "trials" && <SecaoTrials />}
           </div>
         </main>
         <RodapeInstitucional />
