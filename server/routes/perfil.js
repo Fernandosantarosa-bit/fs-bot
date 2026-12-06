@@ -8,6 +8,7 @@ import { autenticar } from "../auth.js";
 import { assegurar, email, erro400, erro404, texto } from "../erros.js";
 import { auditar } from "../services/auditoria.js";
 import { enviarEmail } from "../services/email.js";
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const raiz = path.join(aqui, "..", "..");
@@ -15,6 +16,65 @@ const pastaUploads = path.join(raiz, "data", "uploads", "avatars");
 
 function garantirPasta() {
   fs.mkdirSync(pastaUploads, { recursive: true });
+}
+
+// Armazenamento de fotografias: R2 (producao) com fallback local (desenvolvimento).
+const r2Configurado = Boolean(
+  process.env.R2_ACCOUNT_ID &&
+  process.env.R2_ACCESS_KEY_ID &&
+  process.env.R2_SECRET_ACCESS_KEY &&
+  process.env.R2_BUCKET_NAME &&
+  process.env.R2_PUBLIC_URL,
+);
+
+let r2Cliente = null;
+if (r2Configurado) {
+  r2Cliente = new S3Client({
+    region: "auto",
+    endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId: process.env.R2_ACCESS_KEY_ID,
+      secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+    },
+  });
+}
+
+function r2ChaveDeUrl(url) {
+  try {
+    const u = new URL(url);
+    // A chave e o caminho sem a barra inicial.
+    return u.pathname.replace(/^\//, "");
+  } catch {
+    return null;
+  }
+}
+
+async function guardarFotoR2(buffer, mime, ext, utilizadorId) {
+  const nomeFicheiro = `${utilizadorId}-${Date.now()}.${ext}`;
+  const chave = `avatars/${nomeFicheiro}`;
+  await r2Cliente.send(
+    new PutObjectCommand({
+      Bucket: process.env.R2_BUCKET_NAME,
+      Key: chave,
+      Body: buffer,
+      ContentType: mime,
+      CacheControl: "public, max-age=31536000, immutable",
+    }),
+  );
+  const base = process.env.R2_PUBLIC_URL.replace(/\/$/, "");
+  return `${base}/${chave}`;
+}
+
+async function apagarFotoR2(url) {
+  const chave = r2ChaveDeUrl(url);
+  if (!chave) return;
+  try {
+    await r2Cliente.send(
+      new DeleteObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: chave }),
+    );
+  } catch {
+    /* ignorar */
+  }
 }
 
 const router = Router();
@@ -90,7 +150,7 @@ const MIME_PERMITIDOS = new Map([
   ["image/webp", "webp"],
 ]);
 
-router.post("/perfil/foto", autenticar, assegurar((req, res) => {
+router.post("/perfil/foto", autenticar, assegurar(async (req, res) => {
   const dataUrl = String(req.body?.dataUrl ?? "");
   const m = dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
   if (!m) throw erro400("Formato de imagem inválido. Use JPG, PNG ou WebP.");
@@ -114,19 +174,28 @@ router.post("/perfil/foto", autenticar, assegurar((req, res) => {
   if (mime === "image/png" && !ehPng) throw erro400("O ficheiro não é um PNG válido.");
   if (mime === "image/webp" && !ehWebp) throw erro400("O ficheiro não é um WebP válido.");
 
-  garantirPasta();
-  const nomeFicheiro = `${req.auth.utilizador.id}-${Date.now()}.${ext}`;
-  const caminho = path.join(pastaUploads, nomeFicheiro);
-  fs.writeFileSync(caminho, buffer);
-
-  // Remover foto anterior (se existir e for local).
+  // Remover foto anterior.
   const anterior = get(`SELECT avatar_url FROM utilizadores WHERE id = ?`, [req.auth.utilizador.id]);
-  if (anterior?.avatar_url && anterior.avatar_url.startsWith("/uploads/avatars/")) {
-    const antigo = path.join(raiz, "data", anterior.avatar_url.replace(/^\//, ""));
-    try { fs.unlinkSync(antigo); } catch { /* ignorar */ }
+  if (anterior?.avatar_url) {
+    if (anterior.avatar_url.startsWith("/uploads/avatars/")) {
+      const antigo = path.join(raiz, "data", anterior.avatar_url.replace(/^\//, ""));
+      try { fs.unlinkSync(antigo); } catch { /* ignorar */ }
+    } else if (r2Configurado && /^https?:\/\//.test(anterior.avatar_url)) {
+      await apagarFotoR2(anterior.avatar_url);
+    }
   }
 
-  const url = `/uploads/avatars/${nomeFicheiro}`;
+  let url;
+  if (r2Configurado) {
+    url = await guardarFotoR2(buffer, mime, ext, req.auth.utilizador.id);
+  } else {
+    garantirPasta();
+    const nomeFicheiro = `${req.auth.utilizador.id}-${Date.now()}.${ext}`;
+    const caminho = path.join(pastaUploads, nomeFicheiro);
+    fs.writeFileSync(caminho, buffer);
+    url = `/uploads/avatars/${nomeFicheiro}`;
+  }
+
   run(`UPDATE utilizadores SET avatar_url = ? WHERE id = ?`, [url, req.auth.utilizador.id]);
   auditar(req, {
     acao: "actualizar_foto_perfil",
@@ -137,11 +206,15 @@ router.post("/perfil/foto", autenticar, assegurar((req, res) => {
   res.json({ dados: { avatar_url: url } });
 }));
 
-router.delete("/perfil/foto", autenticar, assegurar((req, res) => {
+router.delete("/perfil/foto", autenticar, assegurar(async (req, res) => {
   const anterior = get(`SELECT avatar_url FROM utilizadores WHERE id = ?`, [req.auth.utilizador.id]);
-  if (anterior?.avatar_url && anterior.avatar_url.startsWith("/uploads/avatars/")) {
-    const antigo = path.join(raiz, "data", anterior.avatar_url.replace(/^\//, ""));
-    try { fs.unlinkSync(antigo); } catch { /* ignorar */ }
+  if (anterior?.avatar_url) {
+    if (anterior.avatar_url.startsWith("/uploads/avatars/")) {
+      const antigo = path.join(raiz, "data", anterior.avatar_url.replace(/^\//, ""));
+      try { fs.unlinkSync(antigo); } catch { /* ignorar */ }
+    } else if (r2Configurado && /^https?:\/\//.test(anterior.avatar_url)) {
+      await apagarFotoR2(anterior.avatar_url);
+    }
   }
   run(`UPDATE utilizadores SET avatar_url = NULL WHERE id = ?`, [req.auth.utilizador.id]);
   auditar(req, {
