@@ -1910,54 +1910,6 @@ router.get("/admin/backups/:nome/download", erros((req, res) => {
   res.download(caminho, nome);
 }));
 
-/* TEMPORÁRIO — remoção dos últimos registos de teste (empresa "F" e conta
-   teste@farmacia.ao). Deve ser retirado do código após a execução. */
-router.post("/admin/manutencao/remover-ultimos-testes", exigirPermissaoPlataforma("plataforma:farmacias:gerir"), erros((req, res) => {
-  if (req.body?.confirmar !== "remover-ultimos-testes") {
-    throw erro400("Confirmação obrigatória: confirmar = 'remover-ultimos-testes'.");
-  }
-  const empresas = all("SELECT id, nome FROM empresas WHERE lower(trim(nome)) = 'f' AND tipo = 'arquivo_teste'");
-  const utilizadores = all("SELECT id, email FROM utilizadores WHERE lower(email) = 'teste@farmacia.ao'");
-  const ids = empresas.map((empresa) => empresa.id);
-  const contagem = {};
-  const gatilhoAuditoria = get(
-    "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'proteger_auditoria_delete'",
-  )?.sql;
-
-  transacao(() => {
-    const apagar = (rotulo, sql, params) => {
-      contagem[rotulo] = Number(run(sql, params).changes ?? 0);
-    };
-    db.exec("DROP TRIGGER IF EXISTS proteger_auditoria_delete");
-    if (ids.length) {
-      const marcas = ids.map(() => "?").join(",");
-      apagar("registos_auditoria_empresas", `DELETE FROM registos_auditoria WHERE empresa_id IN (${marcas})`, ids);
-      apagar("empresas", `DELETE FROM empresas WHERE id IN (${marcas})`, ids);
-    }
-    if (utilizadores.length) {
-      const uIds = utilizadores.map((utilizador) => utilizador.id);
-      const uMarcas = uIds.map(() => "?").join(",");
-      apagar("registos_auditoria_utilizadores", `DELETE FROM registos_auditoria WHERE utilizador_id IN (${uMarcas})`, uIds);
-      apagar("utilizadores", `DELETE FROM utilizadores WHERE id IN (${uMarcas})`, uIds);
-    }
-    if (gatilhoAuditoria) db.exec(gatilhoAuditoria);
-  });
-
-  auditarAdmin(req, "admin.manutencao.remover_ultimos_testes", "empresa", null, contagem);
-  res.json({
-    dados: {
-      empresas: empresas.map((empresa) => empresa.nome),
-      utilizadores: utilizadores.map((utilizador) => utilizador.email),
-      contagem,
-      total_linhas: Object.values(contagem).reduce((soma, valor) => soma + valor, 0),
-      restantes: {
-        empresas: all("SELECT nome, tipo FROM empresas ORDER BY criado_em"),
-        utilizadores: all("SELECT email FROM utilizadores ORDER BY email").map((u) => u.email),
-      },
-    },
-  });
-}));
-
 export { PAPEIS_REGISTO_FS };
 
 export default router;
