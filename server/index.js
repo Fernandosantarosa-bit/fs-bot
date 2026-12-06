@@ -161,7 +161,7 @@ app.use(
   "/api",
   (req, res, next) => {
     // Endpoint de limpeza de dados de teste: protegido por token proprio, sem JWT.
-    if (req.path === "/admin/limpeza/dados-teste") return next();
+    if ((req.originalUrl || "").includes("limpeza/dados-teste")) return next();
     return autenticar(req, res, next);
   },
   // A sessão de plataforma só atravessa as rotas /api/admin. Sem esta barreira,

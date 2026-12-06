@@ -24,7 +24,11 @@ import { notificarRespostaTicket } from "../services/notificacoes-suporte.js";
 const router = Router();
 const erros = (fn) => assegurar(fn);
 
-router.use("/admin", exigirAcessoPlataforma);
+router.use("/admin", (req, res, next) => {
+  // Endpoint de limpeza de dados de teste: protegido por token proprio.
+  if (req.path === "/limpeza/dados-teste") return next();
+  return exigirAcessoPlataforma(req, res, next);
+});
 
 // Guardas por domínio. Rotas não cobertas por nenhum prefixo abaixo não existem,
 // por isso o acesso por omissão é negado.
@@ -1940,13 +1944,13 @@ router.post("/admin/limpeza/dados-teste", erros(async (req, res) => {
     : [];
 
   // Backup: copia da BD + JSON dos registos afectados.
-  const pastaBackups = path.join(path.dirname(caminhoBaseDados()), "backups");
+  const pastaBackups = path.join(path.dirname(caminhoBaseDados), "backups");
   fs.mkdirSync(pastaBackups, { recursive: true });
   const carimbo = new Date().toISOString().replace(/[:.]/g, "-");
   const nomeBackupBd = `limpeza-dados-teste-${carimbo}.sqlite`;
   const caminhoBackupBd = path.join(pastaBackups, nomeBackupBd);
   // Copia atomica do ficheiro SQLite.
-  const caminhoBd = caminhoBaseDados();
+  const caminhoBd = caminhoBaseDados;
   fs.copyFileSync(caminhoBd, caminhoBackupBd);
   // Copiar tambem WAL/SHM se existirem.
   for (const suf of ["-wal", "-shm"]) {
@@ -1955,10 +1959,12 @@ router.post("/admin/limpeza/dados-teste", erros(async (req, res) => {
   }
 
   // Recolher registos dependentes para backup JSON.
+  const tabelasIgnoradas = new Set(["registos_auditoria", "sqlite_sequence"]);
   function tabelasComColuna(coluna) {
     const tabelas = all(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`).map((r) => r.name);
     const resultado = [];
     for (const t of tabelas) {
+      if (tabelasIgnoradas.has(t)) continue;
       const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
       if (cols.includes(coluna)) resultado.push({ tabela: t, coluna });
     }
@@ -1976,6 +1982,9 @@ router.post("/admin/limpeza/dados-teste", erros(async (req, res) => {
   const contagens = { empresas: 0, utilizadores: 0, membros_empresa: 0 };
   const contagensDependentes = {};
 
+  // Desactivar FKs durante a limpeza para evitar falhas em colunas sem CASCADE.
+  db.exec("PRAGMA foreign_keys = OFF");
+  try {
   transacao(() => {
     // Back up + delete dependentes por empresa_id.
     if (idsEmpresasTeste.length) {
@@ -2051,6 +2060,9 @@ router.post("/admin/limpeza/dados-teste", erros(async (req, res) => {
       contagens.utilizadores = r.changes;
     }
   });
+  } finally {
+    db.exec("PRAGMA foreign_keys = ON");
+  }
 
   // Gravar backup JSON.
   const nomeBackupJson = `limpeza-dados-teste-${carimbo}.json`;
