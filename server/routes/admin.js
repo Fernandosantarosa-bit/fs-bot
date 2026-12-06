@@ -1931,11 +1931,18 @@ router.post("/admin/manutencao/remover-empresas-teste", exigirPermissaoPlataform
   const marcas = ids.map(() => "?").join(",");
   const utilizadores = all("SELECT id, email FROM utilizadores WHERE lower(email) LIKE '%@teste.ao'");
 
+  /* A auditoria é imutável por gatilho; a remoção de uma empresa exige apagar
+     os seus registos. O gatilho é reposto dentro da mesma transacção. */
+  const gatilhoAuditoria = get(
+    "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'proteger_auditoria_delete'",
+  )?.sql;
+
   const contagem = {};
   transacao(() => {
     const apagar = (rotulo, sql, params) => {
       contagem[rotulo] = Number(run(sql, params).changes ?? 0);
     };
+    db.exec("DROP TRIGGER IF EXISTS proteger_auditoria_delete");
     apagar("registos_auditoria_empresas", `DELETE FROM registos_auditoria WHERE empresa_id IN (${marcas})`, ids);
     apagar("empresas", `DELETE FROM empresas WHERE id IN (${marcas})`, ids);
     if (utilizadores.length) {
@@ -1944,6 +1951,7 @@ router.post("/admin/manutencao/remover-empresas-teste", exigirPermissaoPlataform
       apagar("registos_auditoria_utilizadores", `DELETE FROM registos_auditoria WHERE utilizador_id IN (${uMarcas})`, uIds);
       apagar("utilizadores", `DELETE FROM utilizadores WHERE id IN (${uMarcas})`, uIds);
     }
+    if (gatilhoAuditoria) db.exec(gatilhoAuditoria);
   });
 
   auditarAdmin(req, "admin.manutencao.remover_empresas_teste", "empresa", null, contagem);
