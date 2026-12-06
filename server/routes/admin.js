@@ -1910,6 +1910,46 @@ router.get("/admin/backups/:nome/download", erros((req, res) => {
   res.download(caminho, nome);
 }));
 
+/* TEMPORÁRIO — remoção única dos dados de teste de 2026-12-06.
+   Deve ser removido do código imediatamente após a execução em produção. */
+router.post("/admin/manutencao/remover-empresas-teste", exigirPermissaoPlataforma("plataforma:farmacias:gerir"), erros((req, res) => {
+  if (req.body?.confirmar !== "remover-empresas-teste") {
+    throw erro400("Confirmação obrigatória: confirmar = 'remover-empresas-teste'.");
+  }
+  const nomes = [
+    "farmacia teste", "farmacia teste ia", "farmacia teste ia2", "farmacia teste ia3",
+    "farmacia teste ia4", "farmacia teste ia5", "farmacia teste ia6",
+  ];
+  const empresas = all(
+    `SELECT id, nome FROM empresas WHERE lower(trim(nome)) IN (${nomes.map(() => "?").join(",")})`,
+    nomes,
+  );
+  if (empresas.length !== nomes.length) {
+    throw erro409(`Esperadas ${nomes.length} empresas de teste, encontradas ${empresas.length}. Nada foi removido.`);
+  }
+  const ids = empresas.map((empresa) => empresa.id);
+  const marcas = ids.map(() => "?").join(",");
+  const utilizadores = all("SELECT id, email FROM utilizadores WHERE lower(email) LIKE '%@teste.ao'");
+
+  const contagem = transacao(() => {
+    const apagar = (rotulo, sql, params) => {
+      contagem[rotulo] = Number(run(sql, params).changes ?? 0);
+    };
+    apagar("registos_auditoria_empresas", `DELETE FROM registos_auditoria WHERE empresa_id IN (${marcas})`, ids);
+    apagar("empresas", `DELETE FROM empresas WHERE id IN (${marcas})`, ids);
+    if (utilizadores.length) {
+      const uIds = utilizadores.map((utilizador) => utilizador.id);
+      const uMarcas = uIds.map(() => "?").join(",");
+      apagar("registos_auditoria_utilizadores", `DELETE FROM registos_auditoria WHERE utilizador_id IN (${uMarcas})`, uIds);
+      apagar("utilizadores", `DELETE FROM utilizadores WHERE id IN (${uMarcas})`, uIds);
+    }
+    return contagem;
+  });
+
+  auditarAdmin(req, "admin.manutencao.remover_empresas_teste", "empresa", null, contagem);
+  res.json({ dados: { empresas: empresas.map((empresa) => empresa.nome), utilizadores: utilizadores.map((u) => u.email), contagem } });
+}));
+
 export { PAPEIS_REGISTO_FS };
 
 export default router;
