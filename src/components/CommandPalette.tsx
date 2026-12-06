@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { CornerDownLeft, Loader2, Search } from "lucide-react";
 import { pedir } from "../lib/api";
@@ -118,16 +119,17 @@ export default function PaletaComandos({ aberta, onFechar }: { aberta: boolean; 
 
   if (!aberta) return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-start justify-center bg-navy-950/55 px-3 pt-[12vh] backdrop-blur-sm animate-entrar"
+      className="fixed inset-0 z-[140] overflow-y-auto overscroll-contain bg-navy-950/55 px-3 backdrop-blur-sm animate-entrar"
       onClick={onFechar}
     >
+      <div className="flex min-h-full items-start justify-center py-3 sm:pt-[10vh]">
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Pesquisa global"
-        className="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-surface shadow-pop animate-surgir"
+        className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-pop animate-surgir sm:max-h-[min(38rem,calc(100dvh-12vh))]"
         onClick={(evento) => evento.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-3">
@@ -144,7 +146,7 @@ export default function PaletaComandos({ aberta, onFechar }: { aberta: boolean; 
           <kbd className="hidden rounded border border-line px-1.5 py-0.5 font-mono text-[10px] text-faint sm:block">esc</kbd>
         </div>
 
-        <div className="scroll-suave max-h-[52vh] overflow-y-auto py-1.5">
+        <div className="scroll-suave min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5">
           {itens.length === 0 ? (
             <p className="px-4 py-8 text-center text-xs text-muted">
               {termo.trim().length < 2
@@ -181,7 +183,9 @@ export default function PaletaComandos({ aberta, onFechar }: { aberta: boolean; 
             ))
           )}
         </div>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode,
   type SelectHTMLAttributes, type TextareaHTMLAttributes,
@@ -246,49 +247,98 @@ export function SkeletonTabela({ linhas = 6, colunas = 4 }: { linhas?: number; c
 
 /* --------------------------------- MODAL -------------------------------- */
 
+/* Modais abertos em simultâneo: o bloqueio de scroll do body só termina no último. */
+let modaisAbertos = 0;
+
+const FOCAVEIS =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function Modal({ aberto, titulo, descricao, onFechar, children, largura = "max-w-xl" }: {
   aberto: boolean; titulo: string; descricao?: string; onFechar: () => void; children: ReactNode; largura?: string;
 }) {
+  const painel = useRef<HTMLDivElement>(null);
+  const focoAnterior = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     if (!aberto) return;
-    const aoTeclar = (evento: KeyboardEvent) => {
-      if (evento.key === "Escape") onFechar();
-    };
-    document.addEventListener("keydown", aoTeclar);
+    focoAnterior.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    modaisAbertos += 1;
     document.body.style.overflow = "hidden";
+
+    const aoTeclar = (evento: KeyboardEvent) => {
+      if (evento.key === "Escape") {
+        evento.stopPropagation();
+        onFechar();
+        return;
+      }
+      if (evento.key !== "Tab") return;
+      const caixa = painel.current;
+      if (!caixa) return;
+      const focaveis = Array.from(caixa.querySelectorAll<HTMLElement>(FOCAVEIS)).filter(
+        (elemento) => elemento.offsetParent !== null || elemento === document.activeElement,
+      );
+      if (focaveis.length === 0) return;
+      const primeiro = focaveis[0];
+      const ultimo = focaveis[focaveis.length - 1];
+      if (evento.shiftKey && document.activeElement === primeiro) {
+        evento.preventDefault();
+        ultimo.focus();
+      } else if (!evento.shiftKey && document.activeElement === ultimo) {
+        evento.preventDefault();
+        primeiro.focus();
+      }
+    };
+
+    document.addEventListener("keydown", aoTeclar);
+    const foco = window.setTimeout(() => painel.current?.focus({ preventScroll: true }), 0);
+
     return () => {
       document.removeEventListener("keydown", aoTeclar);
-      document.body.style.overflow = "";
+      window.clearTimeout(foco);
+      modaisAbertos = Math.max(0, modaisAbertos - 1);
+      if (modaisAbertos === 0) document.body.style.overflow = "";
+      focoAnterior.current?.focus?.({ preventScroll: true });
     };
   }, [aberto, onFechar]);
 
   if (!aberto) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy-950/60 p-0 backdrop-blur-sm animate-entrar sm:items-center sm:p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={titulo}
-        className={cn("w-full rounded-t-2xl border border-line bg-surface shadow-pop animate-surgir sm:rounded-2xl", largura)}
-      >
-        <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-line bg-surface px-5 py-4">
-          <div>
-            <h2 className="font-display text-base font-semibold text-content">{titulo}</h2>
-            {descricao && <p className="mt-0.5 text-xs text-muted">{descricao}</p>}
-          </div>
-          <button
-            type="button"
-            onClick={onFechar}
-            className="rounded-md p-1.5 text-faint transition hover:bg-surface-2 hover:text-content"
-            aria-label="Fechar"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </header>
-        <div className="scroll-suave max-h-[75vh] overflow-y-auto px-5 py-4">{children}</div>
+  /* Portal para o body: evita que transform/overflow dos contentores de página
+     (por exemplo a animação de entrada) alterem o posicionamento do modal. */
+  return createPortal(
+    <div className="fixed inset-0 z-[120] overflow-y-auto overscroll-contain bg-navy-950/60 backdrop-blur-sm animate-entrar">
+      <div className="flex min-h-full items-end justify-center p-0 sm:items-center sm:p-4">
+        <div
+          ref={painel}
+          role="dialog"
+          aria-modal="true"
+          aria-label={titulo}
+          tabIndex={-1}
+          className={cn(
+            "flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-surface shadow-pop outline-none animate-surgir sm:max-h-[calc(100vh-2rem)] sm:rounded-2xl",
+            "supports-[height:100dvh]:max-h-[92dvh] supports-[height:100dvh]:sm:max-h-[calc(100dvh-2rem)]",
+            largura,
+          )}
+        >
+          <header className="flex shrink-0 items-start justify-between gap-4 border-b border-line bg-surface px-5 py-4">
+            <div className="min-w-0">
+              <h2 className="truncate font-display text-base font-semibold text-content">{titulo}</h2>
+              {descricao && <p className="mt-0.5 text-xs text-muted">{descricao}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={onFechar}
+              className="shrink-0 rounded-md p-1.5 text-faint transition hover:bg-surface-2 hover:text-content"
+              aria-label="Fechar"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </header>
+          <div className="scroll-suave min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
