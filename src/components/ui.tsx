@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useId } from "react";
 import { createPortal } from "react-dom";
 import {
   forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode,
@@ -66,7 +66,8 @@ interface PropsCampo extends InputHTMLAttributes<HTMLInputElement> {
 export const Campo = forwardRef<HTMLInputElement, PropsCampo>(function Campo(
   { etiqueta, ajuda, erro, valido, className, id, ...resto }, ref,
 ) {
-  const identificador = id ?? `campo-${resto.name ?? Math.random().toString(36).slice(2, 8)}`;
+  const gerado = useId();
+  const identificador = id ?? (resto.name ? `campo-${resto.name}` : gerado);
   return (
     <div className="space-y-1.5">
       {etiqueta && (
@@ -108,7 +109,8 @@ interface PropsSeletor extends SelectHTMLAttributes<HTMLSelectElement> {
 }
 
 export function Seletor({ etiqueta, erro, ajuda, opcoes, vazio, className, id, ...resto }: PropsSeletor) {
-  const identificador = id ?? `seletor-${resto.name ?? Math.random().toString(36).slice(2, 8)}`;
+  const gerado = useId();
+  const identificador = id ?? (resto.name ? `seletor-${resto.name}` : gerado);
   return (
     <div className="space-y-1.5">
       {etiqueta && (
@@ -258,6 +260,8 @@ export function Modal({ aberto, titulo, descricao, onFechar, children, largura =
 }) {
   const painel = useRef<HTMLDivElement>(null);
   const focoAnterior = useRef<HTMLElement | null>(null);
+  const onFecharRef = useRef(onFechar);
+  onFecharRef.current = onFechar;
 
   useEffect(() => {
     if (!aberto) return;
@@ -268,7 +272,7 @@ export function Modal({ aberto, titulo, descricao, onFechar, children, largura =
     const aoTeclar = (evento: KeyboardEvent) => {
       if (evento.key === "Escape") {
         evento.stopPropagation();
-        onFechar();
+        onFecharRef.current();
         return;
       }
       if (evento.key !== "Tab") return;
@@ -297,9 +301,10 @@ export function Modal({ aberto, titulo, descricao, onFechar, children, largura =
       window.clearTimeout(foco);
       modaisAbertos = Math.max(0, modaisAbertos - 1);
       if (modaisAbertos === 0) document.body.style.overflow = "";
+      /* Repor o foco apenas no fecho (cleanup da execução com aberto=true). */
       focoAnterior.current?.focus?.({ preventScroll: true });
     };
-  }, [aberto, onFechar]);
+  }, [aberto]);
 
   if (!aberto) return null;
 
