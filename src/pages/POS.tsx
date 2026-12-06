@@ -25,6 +25,9 @@ interface ItemCatalogo extends Omit<ItemCatalogoLocal, "dosagem"> {
   categoria?: string | null;
   categoria_id?: string | null;
   requer_receita?: number;
+  dispensa_classificada?: number;
+  /* O catálogo devolve o preço nesta coluna; o carrinho usa `preco_centavos`. */
+  preco_venda_centavos?: number | null;
   controlado?: number;
   categoria_controlo?: string | null;
   imagem_url?: string | null;
@@ -43,7 +46,7 @@ interface Espera {
 
 interface ItemCarrinho {
   id: string; nome: string; preco_centavos: number; quantidade: number; stock: number;
-  requer_receita?: boolean; controlado?: boolean;
+  requer_receita?: boolean; dispensa_classificada?: number; controlado?: boolean;
 }
 
 interface PagamentoLinha {
@@ -146,6 +149,8 @@ export default function POS() {
   const falta = Math.max(0, total - pagoTotal);
   const troco = Math.max(0, pagoTotal - total);
   const precisaReceita = carrinho.some((item) => item.requer_receita || item.controlado);
+  /* Produtos sem classificação validada nunca são tratados como "sem receita". */
+  const dispensaPendente = carrinho.some((item) => Number(item.dispensa_classificada) !== 1);
   const numeroItens = carrinho.reduce((soma, item) => soma + item.quantidade, 0);
   const metodos = contexto?.metodos_pagamento ?? ["dinheiro", "multicaixa_express", "transferencia", "tpa"];
 
@@ -164,9 +169,13 @@ export default function POS() {
     if (texto.trim()) parametros.set("q", texto.trim());
     if (categoria) parametros.set("categoriaId", categoria);
     const resposta = await pedir<{ dados: ItemCatalogo[] }>(`/pos/catalogo?${parametros.toString()}`);
-    setCatalogo(resposta.dados);
+    const itens = resposta.dados.map((item) => ({
+      ...item,
+      preco_centavos: item.preco_venda_centavos ?? item.preco_centavos ?? 0,
+    }));
+    setCatalogo(itens);
     if (!texto.trim() && !categoria) {
-      await guardarCatalogoLocal(resposta.dados.map((item) => ({
+      await guardarCatalogoLocal(itens.map((item) => ({
         id: item.id, nome: item.nome, dci: item.dci, codigo_barras: item.codigo_barras,
         dosagem: item.dosagem ?? null, preco_centavos: item.preco_centavos, stock_valido: item.stock_valido,
       })));
@@ -248,6 +257,7 @@ export default function POS() {
         id: item.id, nome: item.nome, preco_centavos: item.preco_centavos,
         quantidade: 1, stock: item.stock_valido,
         requer_receita: Boolean(item.requer_receita), controlado: Boolean(item.controlado),
+        dispensa_classificada: Number(item.dispensa_classificada),
       }];
     });
     campoPesquisa.current?.focus();
@@ -730,7 +740,8 @@ export default function POS() {
                           ? <Selo tom={item.stock_valido <= 5 ? "aviso" : "sucesso"}>{item.stock_valido} un.</Selo>
                           : <Selo tom="erro">Sem stock</Selo>}
                         {Boolean(item.controlado) && <Selo tom="erro">Controlado</Selo>}
-                        {Boolean(item.requer_receita) && !item.controlado && <Selo tom="aviso">Receita</Selo>}
+                        {Boolean(item.requer_receita) && !item.controlado && <Selo tom="aviso">Exige receita</Selo>}
+                        {Number(item.dispensa_classificada) !== 1 && <Selo>Dispensa por confirmar</Selo>}
                       </div>
                     </div>
                   </div>
@@ -824,6 +835,11 @@ export default function POS() {
                 )}
               </div>
 
+              {dispensaPendente && (
+                <div className="mb-2 rounded-lg border border-alert-500/40 bg-alert-500/10 px-2.5 py-2 text-[11px] text-alert-600">
+                  Há produtos no carrinho com classificação de dispensa pendente. Confirme a receita antes de concluir.
+                </div>
+              )}
               {(precisaReceita || receitaId) && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-2">
                   <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-800">Receita obrigatória</p>
@@ -998,7 +1014,19 @@ export default function POS() {
               </Alerta>
             )}
             {Boolean(detalhe.requer_receita) && !detalhe.controlado && (
-              <Alerta tom="aviso">Dispensa sujeita a receita médica. O POS não substitui a avaliação do farmacêutico.</Alerta>
+              <Alerta tom="aviso">
+                Este medicamento exige receita médica. Registe ou selecione a receita válida do cliente antes de
+                concluir a venda. O POS não substitui a avaliação do farmacêutico.
+              </Alerta>
+            )}
+            {!detalhe.requer_receita && Number(detalhe.dispensa_classificada) === 1 && !detalhe.controlado && (
+              <Alerta tom="sucesso">Medicamento sem exigência de receita médica.</Alerta>
+            )}
+            {Number(detalhe.dispensa_classificada) !== 1 && (
+              <Alerta tom="erro">
+                Classificação de dispensa pendente. Não presumir dispensa sem receita: confirme a situação legal
+                deste produto e corrija o tipo de dispensa em Medicamentos.
+              </Alerta>
             )}
             <div>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Disponibilidade por lote (FEFO)</p>

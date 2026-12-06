@@ -2,6 +2,7 @@ import { all, get, hojeISO, run, transacao } from "../db.js";
 import { dataISO, decimal, erro400, erro403, erro404, erro409, inteiro, texto } from "../erros.js";
 import { proximoNumero } from "./numeracao.js";
 import { registarMovimento } from "./stock.js";
+import { analisarPrecoVenda, obterConfiguracao } from "./precificacao.js";
 
 /* ------------------------------------------------------------------------- */
 /* Utilitarios                                                               */
@@ -514,9 +515,17 @@ export function anularOrdem({ empresaId, ordemId, utilizadorId, motivo }) {
 /* Recepcao de mercadorias                                                   */
 /* ------------------------------------------------------------------------- */
 
+/**
+ * Actualiza o custo de aquisição após uma recepção de mercadoria.
+ *
+ * O preço de venda e a percentagem guardada NÃO são alterados: uma entrada de
+ * stock não pode mudar em silêncio o preço cobrado ao balcão. Devolve o
+ * diagnóstico para que a recepção avise o utilizador e sugira o preço segundo
+ * a percentagem configurada.
+ */
 function atualizarCustoMedicamento({ empresaId, medicamentoId, custoUnitario, metodo, utilizadorId, referencia }) {
-  const medicamento = get(`SELECT preco_compra_centavos FROM medicamentos WHERE id = ? AND empresa_id = ?`, [medicamentoId, empresaId]);
-  if (!medicamento) return;
+  const medicamento = get(`SELECT * FROM medicamentos WHERE id = ? AND empresa_id = ?`, [medicamentoId, empresaId]);
+  if (!medicamento) return null;
   let novoCusto = custoUnitario;
   if (metodo !== "ultimo") {
     const valor = get(
@@ -529,15 +538,31 @@ function atualizarCustoMedicamento({ empresaId, medicamentoId, custoUnitario, me
     const quantidade = Number(valor.quantidade ?? 0);
     if (quantidade > 0) novoCusto = Math.round(Number(valor.valor) / quantidade);
   }
-  if (novoCusto === Number(medicamento.preco_compra_centavos)) return;
+  if (novoCusto === Number(medicamento.preco_compra_centavos)) return null;
+
   run(`UPDATE medicamentos SET preco_compra_centavos = ? WHERE id = ? AND empresa_id = ?`, [novoCusto, medicamentoId, empresaId]);
+
+  const actualizado = get(`SELECT * FROM medicamentos WHERE id = ?`, [medicamentoId]);
+  const analise = analisarPrecoVenda(actualizado, obterConfiguracao(empresaId));
   run(
     `INSERT INTO medicamento_precos_historico
        (empresa_id, medicamento_id, preco_compra_centavos, preco_venda_centavos, margem_percentagem,
-        alterado_por, motivo, criado_em)
-     VALUES (?,?,?,(SELECT preco_venda_centavos FROM medicamentos WHERE id = ?),0,?,?,?)`,
-    [empresaId, medicamentoId, novoCusto, medicamentoId, utilizadorId, `Recepcao ${referencia}`, agora()],
+        percentagem_lucro, ajuste_manual, alterado_por, motivo, criado_em)
+     VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    [
+      empresaId, medicamentoId, novoCusto, analise.precoVendaCentavos, analise.margemPercentagem,
+      analise.percentagemLucro, analise.ajusteManual ? 1 : 0, utilizadorId,
+      `Recepcao ${referencia} — custo de aquisição actualizado`, agora(),
+    ],
   );
+
+  return {
+    medicamentoId,
+    medicamentoNome: actualizado.nome,
+    custoAnteriorCentavos: Number(medicamento.preco_compra_centavos),
+    custoNovoCentavos: novoCusto,
+    ...analise,
+  };
 }
 
 function registarAlertaValidade({ empresaId, loteId, medicamentoId, dataValidade, numeroLote }) {
@@ -591,6 +616,7 @@ export function criarRecepcao({
     );
 
     let linhasValidas = 0;
+    const precosARevisar = [];
     for (const entrada of itens) {
       const item = get(
         `SELECT * FROM itens_compra WHERE id = ? AND compra_id = ?`,
@@ -649,10 +675,11 @@ export function criarRecepcao({
           empresaId, loteId, medicamentoId: item.medicamento_id, dataValidade, numeroLote,
         });
         if (custo > 0) {
-          atualizarCustoMedicamento({
+          const revisao = atualizarCustoMedicamento({
             empresaId, medicamentoId: item.medicamento_id, custoUnitario: custo,
             metodo: config.metodo_custo, utilizadorId, referencia: numero,
           });
+          if (revisao) precosARevisar.push(revisao);
         }
       }
       run(
@@ -694,7 +721,7 @@ export function criarRecepcao({
     });
     const recepcao = get(`SELECT * FROM rececoes_compra WHERE id = ?`, [recepcaoId]);
     recepcao.itens = all(`SELECT * FROM rececoes_compra_itens WHERE recepcao_id = ?`, [recepcaoId]);
-    return { recepcao, ordem: obterOrdem(empresaId, ordemId), duplicada: false };
+    return { recepcao, ordem: obterOrdem(empresaId, ordemId), duplicada: false, precosARevisar };
   });
 }
 

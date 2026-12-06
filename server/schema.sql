@@ -141,6 +141,9 @@ CREATE TABLE IF NOT EXISTS empresas (
   moeda             TEXT NOT NULL DEFAULT 'AOA',
   fuso_horario      TEXT NOT NULL DEFAULT 'Africa/Luanda',
   ativo             INTEGER NOT NULL DEFAULT 1,
+  lucro_padrao_percentagem REAL NOT NULL DEFAULT 0,
+  arredondamento_preco_centavos INTEGER NOT NULL DEFAULT 0,
+  arredondamento_modo TEXT NOT NULL DEFAULT 'nenhum',
   criado_em         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
@@ -201,6 +204,7 @@ CREATE TABLE IF NOT EXISTS categorias (
   empresa_id        TEXT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
   nome              TEXT NOT NULL,
   descricao         TEXT,
+  margem_percentagem REAL NOT NULL DEFAULT 0,
   ativo             INTEGER NOT NULL DEFAULT 1,
   criado_em         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   UNIQUE (empresa_id, nome)
@@ -228,6 +232,9 @@ CREATE TABLE IF NOT EXISTS medicamentos (
   registo_sanitario       TEXT,
   estado                  TEXT NOT NULL DEFAULT 'activo',
   margem_percentagem      REAL NOT NULL DEFAULT 0,
+  percentagem_lucro       REAL,
+  preco_ajustado_manualmente INTEGER NOT NULL DEFAULT 0,
+  dispensa_classificada   INTEGER NOT NULL DEFAULT 0,
   desconto_maximo_percentagem REAL NOT NULL DEFAULT 0,
   subcategoria            TEXT,
   conservacao             TEXT,
@@ -713,6 +720,19 @@ CREATE TABLE IF NOT EXISTS seguradoras (
   criado_em         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
+CREATE TABLE IF NOT EXISTS medicamento_dispensa_historico (
+  id                    TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  empresa_id            TEXT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+  medicamento_id        TEXT NOT NULL REFERENCES medicamentos(id) ON DELETE CASCADE,
+  classificacao_anterior INTEGER,
+  classificacao_nova    INTEGER NOT NULL,
+  alterado_por          TEXT REFERENCES utilizadores(id),
+  alterado_por_nome     TEXT,
+  motivo                TEXT,
+  criado_em             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_dispensa_hist_med ON medicamento_dispensa_historico (empresa_id, medicamento_id, criado_em);
+
 CREATE TABLE IF NOT EXISTS receitas (
   id                TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
   empresa_id        TEXT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
@@ -739,6 +759,8 @@ CREATE TABLE IF NOT EXISTS despesas (
   descricao         TEXT NOT NULL,
   valor_centavos    INTEGER NOT NULL CHECK (valor_centavos >= 0),
   data_despesa      TEXT NOT NULL,
+  pago              INTEGER NOT NULL DEFAULT 0,
+  data_pagamento    TEXT,
   metodo            TEXT NOT NULL DEFAULT 'dinheiro',
   referencia        TEXT,
   utilizador_id     TEXT REFERENCES utilizadores(id),
@@ -1218,6 +1240,8 @@ CREATE TABLE IF NOT EXISTS medicamento_precos_historico (
   preco_compra_centavos   INTEGER NOT NULL,
   preco_venda_centavos    INTEGER NOT NULL,
   margem_percentagem      REAL NOT NULL DEFAULT 0,
+  percentagem_lucro       REAL,
+  ajuste_manual           INTEGER NOT NULL DEFAULT 0,
   alterado_por            TEXT REFERENCES utilizadores(id),
   motivo                  TEXT,
   criado_em               TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))

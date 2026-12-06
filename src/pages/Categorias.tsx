@@ -21,6 +21,12 @@ export default function Categorias() {
       campos={[
         { nome: "nome", etiqueta: "Nome da categoria", obrigatorio: true, lugar: "Analgésicos" },
         { nome: "descricao", etiqueta: "Descrição", tipo: "textarea" },
+        {
+          nome: "margemPercentagem",
+          etiqueta: "Percentagem de lucro padrão (%)",
+          tipo: "numero",
+          ajuda: "Acréscimo sobre o custo aplicado aos novos produtos desta categoria. 0 usa a percentagem padrão da empresa.",
+        },
       ]}
     />
   );

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  AlertTriangle, ArrowUpRight, Boxes, CalendarClock, PackageCheck, ReceiptText, Sparkles, TrendingUp, Wallet,
+  AlertTriangle, ArrowUpRight, Boxes, CalendarClock, History, PackageCheck, PackagePlus, ReceiptText,
+  ScanLine, ShoppingCart, Sparkles, TrendingUp, Wallet,
 } from "lucide-react";
 import { pedir } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -103,7 +104,7 @@ function Grafico({ serie }: { serie: Painel["serie_14d"] }) {
 }
 
 export default function Dashboard() {
-  const { sessao } = useAuth();
+  const { sessao, temPermissao } = useAuth();
   const [painel, setPainel] = useState<Painel | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -194,6 +195,29 @@ export default function Dashboard() {
           {erro}
         </div>
       )}
+
+      <Cartao titulo="Operações rápidas" descricao="Atalhos para as tarefas do dia">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+          {[
+            { para: "/app/compras", etiqueta: "Entrada de stock", icone: PackagePlus, permissao: "compras:receber" },
+            { para: "/app/pos", etiqueta: "Venda rápida", icone: ScanLine, permissao: "pos:escrever" },
+            { para: "/app/stock", etiqueta: "Consultar stock", icone: Boxes, permissao: "stock:ler" },
+            { para: "/app/compras", etiqueta: "Histórico de entradas", icone: History, permissao: "compras:ler" },
+            { para: "/app/vendas", etiqueta: "Histórico de vendas", icone: ShoppingCart, permissao: "vendas:ler" },
+          ]
+            .filter((atalho) => temPermissao(atalho.permissao))
+            .map((atalho) => (
+              <Link
+                key={atalho.etiqueta}
+                to={atalho.para}
+                className="group flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2.5 text-sm font-medium text-content transition hover:border-mint-500/60 hover:bg-surface"
+              >
+                <atalho.icone className="h-4 w-4 text-mint-600" />
+                <span className="truncate">{atalho.etiqueta}</span>
+              </Link>
+            ))}
+        </div>
+      </Cartao>
 
       {carregando ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

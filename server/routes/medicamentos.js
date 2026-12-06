@@ -9,6 +9,7 @@ import {
   bloquearLoteExpirado, registarHistoricoPreco, validarImportacaoCSV, importarMedicamentos,
   sugestoesReposicao, produtosSemRotacao, calcularMargem,
 } from "../services/medicamentos.js";
+import { aplicarPrecificacao } from "../services/precificacao.js";
 
 const router = Router();
 const erros = (fn) => assegurar(fn);
@@ -102,6 +103,18 @@ router.get("/medicamentos/:id/lotes", exigirPermissao("medicamentos:ler"), erros
   res.json({ dados });
 }));
 
+router.get("/medicamentos/:id/dispensa/historico", exigirPermissao("medicamentos:ler"), erros((req, res) => {
+  const empresaId = exigirEmpresa(req);
+  const med = get(`SELECT id FROM medicamentos WHERE id = ? AND empresa_id = ?`, [req.params.id, empresaId]);
+  if (!med) throw erro404("Medicamento nao encontrado.");
+  const dados = all(
+    `SELECT * FROM medicamento_dispensa_historico
+      WHERE empresa_id = ? AND medicamento_id = ? ORDER BY criado_em DESC`,
+    [empresaId, req.params.id],
+  );
+  res.json({ dados });
+}));
+
 router.get("/medicamentos/:id/precos/historico", exigirPermissao("medicamentos:ler"), erros((req, res) => {
   const empresaId = exigirEmpresa(req);
   const dados = all(`SELECT * FROM medicamento_precos_historico WHERE empresa_id = ? AND medicamento_id = ? ORDER BY criado_em DESC`, [empresaId, req.params.id]);
@@ -110,19 +123,52 @@ router.get("/medicamentos/:id/precos/historico", exigirPermissao("medicamentos:l
 
 router.post("/medicamentos/:id/precos", exigirPermissao("medicamentos:escrever"), erros((req, res) => {
   const empresaId = exigirEmpresa(req);
-  const med = get(`SELECT id FROM medicamentos WHERE id = ? AND empresa_id = ?`, [req.params.id, empresaId]);
+  const med = get(`SELECT * FROM medicamentos WHERE id = ? AND empresa_id = ?`, [req.params.id, empresaId]);
   if (!med) throw erro404("Medicamento nao encontrado.");
-  const pc = Number(req.body?.precoCompraCentavos);
-  const pv = Number(req.body?.precoVendaCentavos);
-  if (isNaN(pc) || isNaN(pv)) throw erro400("precos invalidos.");
-  run(`UPDATE medicamentos SET preco_compra_centavos = ?, preco_venda_centavos = ?, margem_percentagem = ? WHERE id = ? AND empresa_id = ?`,
-    [pc, pv, calcularMargem(pc, pv), req.params.id, empresaId]);
-  registarHistoricoPreco(empresaId, req.params.id, pc, pv, req.auth.id, req.body?.motivo);
+
+  const valores = {};
+  if (req.body?.precoCompraCentavos !== undefined) valores.preco_compra_centavos = req.body.precoCompraCentavos;
+  if (req.body?.percentagemLucro !== undefined) valores.percentagem_lucro = req.body.percentagemLucro;
+
+  const resultado = aplicarPrecificacao({
+    empresaId,
+    permissoes: req.auth.permissoes ?? [],
+    valores,
+    existente: med,
+    ajusteManualPedido: req.body?.ajusteManualPreco === true,
+    vendaFornecida: req.body?.precoVendaCentavos,
+  });
+  if (!resultado.alterouPreco) {
+    throw erro400("Indique o preço de aquisição, a percentagem de lucro ou o preço de venda.");
+  }
+
+  run(
+    `UPDATE medicamentos
+        SET preco_compra_centavos = ?, preco_venda_centavos = ?, percentagem_lucro = ?,
+            preco_ajustado_manualmente = ?, margem_percentagem = ?
+      WHERE id = ? AND empresa_id = ?`,
+    [
+      valores.preco_compra_centavos, valores.preco_venda_centavos, valores.percentagem_lucro,
+      valores.preco_ajustado_manualmente, valores.margem_percentagem, req.params.id, empresaId,
+    ],
+  );
+  registarHistoricoPreco(
+    empresaId, req.params.id, valores.preco_compra_centavos, valores.preco_venda_centavos,
+    req.auth.utilizador?.id ?? req.auth.id,
+    req.body?.motivo ?? (resultado.ajusteManual ? "ajuste_manual" : "edicao"),
+    { percentagemLucro: valores.percentagem_lucro, ajusteManual: resultado.ajusteManual },
+  );
   auditar(req, {
     acao: "medicamentos.preco.alterar", entidade: "medicamento", entidadeId: req.params.id,
-    detalhes: { medicamentoId: req.params.id, pc, pv },
+    detalhes: {
+      medicamentoId: req.params.id,
+      pc: valores.preco_compra_centavos,
+      pv: valores.preco_venda_centavos,
+      percentagemLucro: valores.percentagem_lucro,
+      ajusteManual: resultado.ajusteManual,
+    },
   });
-  res.json({ dados: { ok: true, margem: calcularMargem(pc, pv) } });
+  res.json({ dados: { ok: true, ...resultado } });
 }));
 
 router.post("/medicamentos/importar/validar", exigirPermissao("medicamentos:escrever"), erros((req, res) => {

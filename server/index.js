@@ -29,6 +29,7 @@ import rotasAgt from "./routes/agt.js";
 import rotasSaft from "./routes/saft.js";
 import rotasIntegridade from "./routes/integridade.js";
 import rotasMedicamentos from "./routes/medicamentos.js";
+import rotasPrecificacao from "./routes/precificacao.js";
 import rotasAdmin from "./routes/admin.js";
 import rotasComercial from "./routes/comercial.js";
 import rotasAjuda from "./routes/ajuda.js";
@@ -167,6 +168,7 @@ app.use(
   verificarAcessoOperacional,
   rotasClientes,
   rotasCadastros,
+  rotasPrecificacao,
   rotasCompras,
   rotasStockControl,
   rotasStockInteligente,

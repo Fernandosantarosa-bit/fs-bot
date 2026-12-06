@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowDownUp, ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { ErroApi, pedir } from "../lib/api";
-import { kzInput, paraCentavos } from "../lib/format";
+import { kz, kzInput, paraCentavos } from "../lib/format";
+import {
+  type ConfiguracaoPrecificacao,
+  calcularPrecoVenda,
+  descreverArredondamento,
+  percentagemSugerida,
+} from "../lib/precificacao";
 import { useAvisos } from "../lib/toasts";
 import {
-  Alerta, AreaTexto, Botao, Campo, Cartao, Modal, Pagina, Seletor, SkeletonTabela, Tabela, Td, Th, Vazio, cn,
+  Alerta, AreaTexto, Botao, Campo, Cartao, Modal, Pagina, Seletor, Selo, SkeletonTabela, Tabela, Td, Th, Vazio, cn,
 } from "./ui";
 
 export type Registro = Record<string, unknown>;
@@ -26,6 +32,19 @@ export interface CampoFormulario {
   lugar?: string;
 }
 
+export interface PrecificacaoFormulario {
+  /** Campo do preço de aquisição (Kz). */
+  campoCompra: string;
+  /** Campo da percentagem de lucro (%). */
+  campoPercentagem: string;
+  /** Campo do preço de venda calculado (Kz). */
+  campoVenda: string;
+  /** Campo da categoria, usado para sugerir a percentagem por categoria. */
+  campoCategoria?: string;
+  configuracao: ConfiguracaoPrecificacao;
+  podeAjustarManualmente: boolean;
+}
+
 interface Props {
   titulo: string;
   descricao: string;
@@ -37,9 +56,21 @@ interface Props {
   nota?: ReactNode;
   accoesExtra?: ReactNode;
   porPagina?: number;
+  precificacao?: PrecificacaoFormulario;
+  /** Filtro adicional aplicado pelo consumidor (ex.: tipo de dispensa). */
+  filtro?: (item: Registro) => boolean;
 }
 
 type ValoresFormulario = Record<string, string | boolean>;
+
+/** A API devolve colunas em snake_case; o formulário usa os nomes camelCase. */
+const paraSnakeCase = (nome: string) => nome.replace(/[A-Z]/g, (letra) => `_${letra.toLowerCase()}`);
+
+function valorDoItem(item: Registro, nome: string): unknown {
+  if (item[nome] !== undefined) return item[nome];
+  const snake = paraSnakeCase(nome);
+  return item[snake];
+}
 
 const POR_PAGINA = 12;
 
@@ -55,7 +86,7 @@ function validarCampo(campo: CampoFormulario, valor: string | boolean): string |
 }
 
 export default function RecursoPage({
-  titulo, descricao, endpoint, singular, colunas, campos, podeEscrever, nota, accoesExtra, porPagina = POR_PAGINA,
+  titulo, descricao, endpoint, singular, colunas, campos, podeEscrever, nota, accoesExtra, porPagina = POR_PAGINA, precificacao, filtro,
 }: Props) {
   const avisos = useAvisos();
   const [itens, setItens] = useState<Registro[]>([]);
@@ -72,6 +103,33 @@ export default function RecursoPage({
   const [aSubmeter, setASubmeter] = useState(false);
   const [aRemover, setARemover] = useState<Registro | null>(null);
   const [aDesactivar, setADesactivar] = useState(false);
+  const [percentagemEditada, setPercentagemEditada] = useState(false);
+
+  const camposPreco = precificacao
+    ? [precificacao.campoCompra, precificacao.campoPercentagem, precificacao.campoVenda]
+    : [];
+  const camposGrelha = precificacao ? campos.filter((campo) => !camposPreco.includes(campo.nome)) : campos;
+  const campoCompraForm = precificacao ? campos.find((c) => c.nome === precificacao.campoCompra) : undefined;
+  const campoPercentagemForm = precificacao ? campos.find((c) => c.nome === precificacao.campoPercentagem) : undefined;
+  const campoVendaForm = precificacao ? campos.find((c) => c.nome === precificacao.campoVenda) : undefined;
+
+  const ajusteManual = Boolean(valores.ajusteManualPreco);
+  const calculo = precificacao
+    ? calcularPrecoVenda(
+        paraCentavos(String(valores[precificacao.campoCompra] ?? "")),
+        Number(String(valores[precificacao.campoPercentagem] ?? "").replace(",", ".")) || 0,
+        precificacao.configuracao,
+      )
+    : null;
+  const precoVendaCalculado = calculo?.precoVendaCentavos ?? 0;
+
+  useEffect(() => {
+    if (!precificacao || !modalAberto || ajusteManual) return;
+    const alvo = kzInput(precoVendaCalculado);
+    setValores((actuais) =>
+      actuais[precificacao.campoVenda] === alvo ? actuais : { ...actuais, [precificacao.campoVenda]: alvo },
+    );
+  }, [precificacao, modalAberto, ajusteManual, precoVendaCalculado]);
 
   const carregar = useCallback(async (termo = "") => {
     setCarregando(true);
@@ -97,8 +155,9 @@ export default function RecursoPage({
   }, [pesquisa, ordem]);
 
   const ordenados = useMemo(() => {
-    if (!ordem) return itens;
-    const copia = [...itens];
+    const base = filtro ? itens.filter(filtro) : itens;
+    if (!ordem) return base;
+    const copia = [...base];
     copia.sort((a, b) => {
       const va = a[ordem.chave];
       const vb = b[ordem.chave];
@@ -111,14 +170,20 @@ export default function RecursoPage({
       return ordem.asc ? comparacao : -comparacao;
     });
     return copia;
-  }, [itens, ordem]);
+  }, [itens, ordem, filtro]);
 
   const totalPaginas = Math.max(1, Math.ceil(ordenados.length / porPagina));
-  const visiveis = ordenados.slice(pagina * porPagina, pagina * porPagina + porPagina);
+  const paginaAtual = Math.min(pagina, totalPaginas - 1);
+  const visiveis = ordenados.slice(paginaAtual * porPagina, paginaAtual * porPagina + porPagina);
 
   const abrirNovo = () => {
     const iniciais: ValoresFormulario = {};
     for (const campo of campos) iniciais[campo.nome] = campo.tipo === "checkbox" ? false : "";
+    if (precificacao) {
+      iniciais[precificacao.campoPercentagem] = String(precificacao.configuracao.lucroPadraoPercentagem);
+      iniciais.ajusteManualPreco = false;
+    }
+    setPercentagemEditada(false);
     setValores(iniciais);
     setErros({});
     setEmEdicao(null);
@@ -129,12 +194,28 @@ export default function RecursoPage({
   const abrirEdicao = (item: Registro) => {
     const iniciais: ValoresFormulario = {};
     for (const campo of campos) {
-      const bruto = item[campo.nome];
+      const bruto = valorDoItem(item, campo.nome);
       if (campo.tipo === "checkbox") iniciais[campo.nome] = Boolean(bruto);
       else if (campo.tipo === "dinheiro") iniciais[campo.nome] = kzInput(Number(bruto ?? 0));
       else if (campo.tipo === "data") iniciais[campo.nome] = bruto ? String(bruto).slice(0, 10) : "";
       else iniciais[campo.nome] = bruto === null || bruto === undefined ? "" : String(bruto);
     }
+    if (precificacao) {
+      const percentagem = item.percentagem_lucro;
+      /* Produtos antigos sem percentagem guardada assumem o acréscimo implícito
+         nos preços actuais, para que editar outros campos não mude o preço. */
+      const compra = Number(item.preco_compra_centavos ?? 0);
+      const venda = Number(item.preco_venda_centavos ?? 0);
+      const implicita = compra > 0 ? Math.round((venda / compra - 1) * 10000) / 100 : 0;
+      iniciais[precificacao.campoPercentagem] =
+        percentagem === null || percentagem === undefined
+          ? String(Math.max(0, implicita))
+          : String(percentagem);
+      /* Sem a permissão de ajuste manual o preço volta à regra da empresa. */
+      iniciais.ajusteManualPreco =
+        precificacao.podeAjustarManualmente && Number(item.preco_ajustado_manualmente) === 1;
+    }
+    setPercentagemEditada(false);
     setValores(iniciais);
     setErros({});
     setEmEdicao(item);
@@ -142,8 +223,28 @@ export default function RecursoPage({
     setModalAberto(true);
   };
 
+  const definirValor = (nome: string, valor: string | boolean) => {
+    setValores((actuais) => ({ ...actuais, [nome]: valor }));
+  };
+
   const alterar = (campo: CampoFormulario, valor: string | boolean) => {
-    setValores((actuais) => ({ ...actuais, [campo.nome]: valor }));
+    setValores((actuais) => {
+      const seguintes = { ...actuais, [campo.nome]: valor };
+      /* Sugestão por categoria apenas em novos cadastros e enquanto o utilizador
+         não tiver escrito a sua própria percentagem de lucro. */
+      if (
+        precificacao?.campoCategoria &&
+        campo.nome === precificacao.campoCategoria &&
+        !emEdicao &&
+        !percentagemEditada
+      ) {
+        seguintes[precificacao.campoPercentagem] = String(
+          percentagemSugerida(precificacao.configuracao, String(valor ?? "")),
+        );
+      }
+      return seguintes;
+    });
+    if (precificacao && campo.nome === precificacao.campoPercentagem) setPercentagemEditada(true);
     setErros((actuais) => ({ ...actuais, [campo.nome]: validarCampo(campo, valor) }));
   };
 
@@ -171,6 +272,33 @@ export default function RecursoPage({
       if (campo.tipo === "dinheiro") corpo[campo.nome] = paraCentavos(texto);
       else if (campo.tipo === "numero") corpo[campo.nome] = Number(texto);
       else corpo[campo.nome] = texto;
+    }
+
+    if (precificacao) {
+      const percentagem = Number(String(valores[precificacao.campoPercentagem] ?? "").replace(",", ".") || 0);
+      const compra = paraCentavos(String(valores[precificacao.campoCompra] ?? ""));
+      const venda = paraCentavos(String(valores[precificacao.campoVenda] ?? ""));
+      const manual = Boolean(valores.ajusteManualPreco);
+      if (!Number.isFinite(percentagem) || percentagem < 0 || percentagem > 1000) {
+        setErroFormulario("A percentagem de lucro deve estar entre 0% e 1000%.");
+        return;
+      }
+      if (compra < 0) {
+        setErroFormulario("O preço de aquisição não pode ser negativo.");
+        return;
+      }
+      if (compra > 0 && venda <= 0) {
+        setErroFormulario("O preço de venda tem de ser superior a zero quando o custo é positivo.");
+        return;
+      }
+      if (manual && !precificacao.podeAjustarManualmente) {
+        setErroFormulario("O seu perfil não tem permissão para ajustar o preço manualmente.");
+        return;
+      }
+      corpo[precificacao.campoCompra] = compra;
+      corpo[precificacao.campoPercentagem] = percentagem;
+      corpo[precificacao.campoVenda] = venda;
+      corpo.ajusteManualPreco = manual;
     }
 
     setASubmeter(true);
@@ -333,13 +461,13 @@ export default function RecursoPage({
             {totalPaginas > 1 && (
               <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted">
                 <span>
-                  Página {pagina + 1} de {totalPaginas}
+                  Página {paginaAtual + 1} de {totalPaginas}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setPagina((valor) => Math.max(0, valor - 1))}
-                    disabled={pagina === 0}
+                    disabled={paginaAtual === 0}
                     className="rounded-md border border-line p-1.5 transition hover:bg-surface-2 disabled:opacity-40"
                     aria-label="Página anterior"
                   >
@@ -348,7 +476,7 @@ export default function RecursoPage({
                   <button
                     type="button"
                     onClick={() => setPagina((valor) => Math.min(totalPaginas - 1, valor + 1))}
-                    disabled={pagina >= totalPaginas - 1}
+                    disabled={paginaAtual >= totalPaginas - 1}
                     className="rounded-md border border-line p-1.5 transition hover:bg-surface-2 disabled:opacity-40"
                     aria-label="Página seguinte"
                   >
@@ -370,8 +498,101 @@ export default function RecursoPage({
       >
         <form onSubmit={submeter} className="space-y-4" noValidate>
           {erroFormulario && <Alerta tom="erro">{erroFormulario}</Alerta>}
+
+          {precificacao && campoCompraForm && campoPercentagemForm && (
+            <div className="rounded-lg border border-line bg-surface-2/60 p-3">
+              <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium text-content">Preço de venda automático</p>
+                  <p className="text-[11px] leading-snug text-muted">
+                    Acréscimo sobre o custo (markup): preço de venda = preço de aquisição × (1 + percentagem ÷ 100).
+                  </p>
+                </div>
+                <Selo tom="aviso">Markup sobre o custo</Selo>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Campo
+                  etiqueta={campoCompraForm.etiqueta}
+                  type="text"
+                  inputMode="decimal"
+                  value={String(valores[campoCompraForm.nome] ?? "")}
+                  onChange={(evento) => alterar(campoCompraForm, evento.target.value)}
+                  erro={erros[campoCompraForm.nome] ?? undefined}
+                  ajuda="Custo unitário de aquisição, já com descontos do fornecedor."
+                  placeholder={campoCompraForm.lugar}
+                />
+                <Campo
+                  etiqueta={campoPercentagemForm.etiqueta}
+                  type="text"
+                  inputMode="decimal"
+                  value={String(valores[campoPercentagemForm.nome] ?? "")}
+                  onChange={(evento) => alterar(campoPercentagemForm, evento.target.value)}
+                  erro={erros[campoPercentagemForm.nome] ?? undefined}
+                  ajuda="Percentagem aplicada sobre o custo de aquisição, não sobre o preço final."
+                />
+              </div>
+
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-md border border-line bg-surface px-3 py-2">
+                  <p className="text-[10px] uppercase tracking-wide text-faint">Preço de venda calculado</p>
+                  <p className="text-lg font-semibold text-content">{kz(calculo?.precoVendaCentavos ?? 0)}</p>
+                  {ajusteManual && (
+                    <p className="text-[11px] text-amberx-600">Substituído pelo ajuste manual.</p>
+                  )}
+                </div>
+                <div className="rounded-md border border-line bg-surface px-3 py-2">
+                  <p className="text-[10px] uppercase tracking-wide text-faint">Lucro por unidade</p>
+                  <p className="text-lg font-semibold text-mint-600">{kz(calculo?.lucroUnitarioCentavos ?? 0)}</p>
+                  <p className="text-[11px] text-muted">{descreverArredondamento(precificacao.configuracao)}</p>
+                </div>
+              </div>
+
+              {ajusteManual && campoVendaForm && (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <Campo
+                    etiqueta={`${campoVendaForm.etiqueta} (manual)`}
+                    type="text"
+                    inputMode="decimal"
+                    value={String(valores[campoVendaForm.nome] ?? "")}
+                    onChange={(evento) => alterar(campoVendaForm, evento.target.value)}
+                    erro={erros[campoVendaForm.nome] ?? undefined}
+                    ajuda="Substitui o preço calculado e fica registado como ajuste manual."
+                  />
+                  <div className="flex items-end">
+                    <Botao variante="secundario" type="button" onClick={() => definirValor("ajusteManualPreco", false)}>
+                      Recalcular preço
+                    </Botao>
+                  </div>
+                </div>
+              )}
+
+              <label
+                className={cn(
+                  "mt-3 flex items-center gap-2 text-sm",
+                  precificacao.podeAjustarManualmente ? "text-content" : "text-faint",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={ajusteManual}
+                  disabled={!precificacao.podeAjustarManualmente}
+                  onChange={(evento) => definirValor("ajusteManualPreco", evento.target.checked)}
+                  className="h-4 w-4 rounded border-line text-sky-500 focus:ring-sky-400 disabled:opacity-50"
+                />
+                Ajustar manualmente o preço de venda
+                {ajusteManual && <Selo tom="aviso">Ajuste manual</Selo>}
+              </label>
+              {!precificacao.podeAjustarManualmente && (
+                <p className="mt-1 text-[11px] text-faint">
+                  O seu perfil não tem permissão para ajustar o preço manualmente.
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="grid gap-3 sm:grid-cols-2">
-            {campos.map((campo) => {
+            {camposGrelha.map((campo) => {
               const valor = valores[campo.nome];
               if (campo.tipo === "checkbox") {
                 return (

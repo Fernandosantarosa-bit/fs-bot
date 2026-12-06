@@ -71,12 +71,16 @@ export function calcularMargem(precoCompra, precoVenda) {
   return ((precoVenda - precoCompra) / precoCompra) * 100;
 }
 
-export function registarHistoricoPreco(empresaId, medicamentoId, precoCompra, precoVenda, utilizadorId, motivo) {
+export function registarHistoricoPreco(empresaId, medicamentoId, precoCompra, precoVenda, utilizadorId, motivo, extra = {}) {
   const margem = calcularMargem(precoCompra, precoVenda);
   run(
-    `INSERT INTO medicamento_precos_historico (id, empresa_id, medicamento_id, preco_compra_centavos, preco_venda_centavos, margem_percentagem, alterado_por, motivo, criado_em)
-     VALUES (?,?,?,?,?,?,?,?,?)`,
-    [novoId(), empresaId, medicamentoId, precoCompra, precoVenda, margem, utilizadorId ?? null, motivo ?? null, agoraISO()],
+    `INSERT INTO medicamento_precos_historico (id, empresa_id, medicamento_id, preco_compra_centavos, preco_venda_centavos, margem_percentagem, percentagem_lucro, ajuste_manual, alterado_por, motivo, criado_em)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+    [
+      novoId(), empresaId, medicamentoId, precoCompra, precoVenda, margem,
+      extra.percentagemLucro ?? null, extra.ajusteManual ? 1 : 0,
+      utilizadorId ?? null, motivo ?? null, agoraISO(),
+    ],
   );
 }
 

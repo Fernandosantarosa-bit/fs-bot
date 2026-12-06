@@ -3,7 +3,8 @@ import { all, get, run, transacao } from "../db.js";
 import { exigirPermissao, hashPalavraPasse, PERFIS, permissoesDoPapel } from "../auth.js";
 import { assegurar, email, erro400, erro404, erro409, texto } from "../erros.js";
 import { auditar } from "../services/auditoria.js";
-import { verificarCodigoDuplicado } from "../services/medicamentos.js";
+import { registarHistoricoPreco, verificarCodigoDuplicado } from "../services/medicamentos.js";
+import { aplicarPrecificacao } from "../services/precificacao.js";
 import { recursoCrud } from "./crud.js";
 
 const router = Router();
@@ -20,6 +21,7 @@ recursoCrud(router, {
   campos: () => [
     { nome: "nome", obrigatorio: true, max: 120 },
     { nome: "descricao", max: 250 },
+    { nome: "margemPercentagem", coluna: "margem_percentagem", tipo: "decimal", maximo: 1000, omissao: 0 },
   ],
 });
 
@@ -39,6 +41,7 @@ recursoCrud(router, {
     { nome: "dosagem", max: 60 },
     { nome: "unidade", max: 20, omissao: "unidade" },
     { nome: "precoCompraCentavos", coluna: "preco_compra_centavos", tipo: "inteiro", omissao: 0 },
+    { nome: "percentagemLucro", coluna: "percentagem_lucro", tipo: "decimal", maximo: 1000 },
     { nome: "precoVendaCentavos", coluna: "preco_venda_centavos", tipo: "inteiro", omissao: 0 },
     { nome: "ivaPercentagem", coluna: "iva_percentagem", tipo: "decimal", maximo: 100, omissao: 14 },
     { nome: "stockMinimo", coluna: "stock_minimo", tipo: "inteiro", omissao: 0 },
@@ -69,6 +72,15 @@ recursoCrud(router, {
   validar: ({ req, valores, existente }) => {
     const empresaId = req.auth.empresaId;
     const idExistente = existente?.id ?? "";
+    /* Tipo de dispensa: só conta como classificado quando o utilizador envia
+       a classificação. Produtos antigos ficam com dispensa_classificada = 0
+       (pendente) para nunca presumir dispensa sem receita. */
+    const temClassificacao =
+      Boolean(req.body) &&
+      Object.prototype.hasOwnProperty.call(req.body, "requerReceita") &&
+      req.body.requerReceita !== null &&
+      req.body.requerReceita !== "";
+    valores.dispensa_classificada = temClassificacao ? 1 : Number(existente?.dispensa_classificada ?? 0) === 1 ? 1 : 0;
     const interno = valores.codigo_interno ?? existente?.codigo_interno;
     if (interno) {
       const duplicado = get(
@@ -87,6 +99,58 @@ recursoCrud(router, {
         throw erro409(`O código de barras já pertence ao produto "${duplicado.nome}".`, { codigo: "CODIGO_BARRAS_DUPLICADO" });
       }
     }
+    /* Preço de venda sempre derivado do custo e da percentagem de acréscimo. */
+    aplicarPrecificacao({
+      empresaId,
+      permissoes: req.auth.permissoes ?? [],
+      valores,
+      existente,
+      ajusteManualPedido: req.body?.ajusteManualPreco === true,
+      vendaFornecida: req.body?.precoVendaCentavos,
+    });
+  },
+  /* Histórico de preços: guarda custo, venda, percentagem, utilizador e data. */
+  depoisDeGuardar: ({ req, id, valores, existente, criado }) => {
+    /* Histórico da classificação de dispensa (receita médica). */
+    const classificacaoNova = Number(valores.requer_receita ?? existente?.requer_receita ?? 0);
+    const classificacaoAnterior = existente ? Number(existente.requer_receita) : null;
+    const classificada = Number(valores.dispensa_classificada ?? existente?.dispensa_classificada ?? 0) === 1;
+    if (classificada && (criado || classificacaoAnterior !== classificacaoNova)) {
+      run(
+        `INSERT INTO medicamento_dispensa_historico
+           (empresa_id, medicamento_id, classificacao_anterior, classificacao_nova,
+            alterado_por, alterado_por_nome, motivo, criado_em)
+         VALUES (?,?,?,?,?,?,?,?)`,
+        [
+          req.auth.empresaId, id, classificacaoAnterior, classificacaoNova,
+          req.auth.utilizador?.id ?? null, req.auth.utilizador?.nome ?? null,
+          req.body?.motivoClassificacao ? String(req.body.motivoClassificacao).slice(0, 200) : null,
+          new Date().toISOString(),
+        ],
+      );
+    }
+
+    const compra = valores.preco_compra_centavos ?? existente?.preco_compra_centavos ?? 0;
+    const venda = valores.preco_venda_centavos ?? existente?.preco_venda_centavos ?? 0;
+    const mudou =
+      criado ||
+      (existente &&
+        (Number(existente.preco_compra_centavos) !== Number(compra) ||
+          Number(existente.preco_venda_centavos) !== Number(venda)));
+    if (!mudou) return;
+    const ajusteManual = Number(valores.preco_ajustado_manualmente ?? existente?.preco_ajustado_manualmente ?? 0) === 1;
+    registarHistoricoPreco(
+      req.auth.empresaId,
+      id,
+      Number(compra),
+      Number(venda),
+      req.auth.utilizador?.id,
+      criado ? "cadastro" : ajusteManual ? "ajuste_manual" : "edicao",
+      {
+        percentagemLucro: valores.percentagem_lucro ?? existente?.percentagem_lucro ?? null,
+        ajusteManual,
+      },
+    );
   },
 });
 

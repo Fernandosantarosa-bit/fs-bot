@@ -2,12 +2,19 @@ import { useCallback, useEffect, useState } from "react";
 import { Clock, Coins, DownloadCloud, ShieldCheck } from "lucide-react";
 import { ErroApi, pedir } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { dataHoraAO } from "../lib/format";
-import { Alerta, Botao, Campo, Carregando, Cartao, Pagina, Selo, Tabela, Td, Th } from "../components/ui";
+import { dataHoraAO, paraCentavos } from "../lib/format";
+import { Alerta, Botao, Campo, Carregando, Cartao, Pagina, Seletor, Selo, Tabela, Td, Th } from "../components/ui";
 
 interface DadosEmpresa {
   id: string; nome: string; nif: string | null; endereco: string | null;
   telefone: string | null; email: string | null; moeda: string; fuso_horario: string;
+}
+
+interface ConfiguracaoPrecificacao {
+  lucroPadraoPercentagem: number;
+  arredondamentoCentavos: number;
+  arredondamentoModo: "nenhum" | "cima" | "baixo" | "mais_proximo";
+  percentagensCategoria: Record<string, number>;
 }
 
 interface EstadoSync {
@@ -23,6 +30,11 @@ export default function Empresa() {
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [aProcessar, setAProcessar] = useState(false);
+  const [precificacao, setPrecificacao] = useState<ConfiguracaoPrecificacao | null>(null);
+  const [lucroTexto, setLucroTexto] = useState("0");
+  const [arredondamentoTexto, setArredondamentoTexto] = useState("0.00");
+  const [erroPrecificacao, setErroPrecificacao] = useState<string | null>(null);
+  const [aGuardarPrecificacao, setAGuardarPrecificacao] = useState(false);
 
   const carregar = useCallback(async () => {
     try {
@@ -36,6 +48,14 @@ export default function Empresa() {
       setSync(estado);
     } catch {
       setSync(null);
+    }
+    try {
+      const configuracao = await pedir<{ dados: ConfiguracaoPrecificacao }>("/precificacao/configuracao");
+      setPrecificacao(configuracao.dados);
+      setLucroTexto(String(configuracao.dados.lucroPadraoPercentagem));
+      setArredondamentoTexto(((configuracao.dados.arredondamentoCentavos ?? 0) / 100).toFixed(2));
+    } catch {
+      setPrecificacao(null);
     }
   }, []);
 
@@ -61,6 +81,32 @@ export default function Empresa() {
       setErro(falha instanceof ErroApi ? falha.message : "Não foi possível guardar as alterações.");
     } finally {
       setAProcessar(false);
+    }
+  };
+
+  const guardarPrecificacao = async (evento: React.FormEvent) => {
+    evento.preventDefault();
+    if (!precificacao) return;
+    setAGuardarPrecificacao(true);
+    setErroPrecificacao(null);
+    try {
+      const resposta = await pedir<{ dados: ConfiguracaoPrecificacao }>("/precificacao/configuracao", {
+        metodo: "PATCH",
+        corpo: {
+          lucroPadraoPercentagem: Number(lucroTexto.replace(",", ".")) || 0,
+          arredondamentoCentavos: paraCentavos(arredondamentoTexto),
+          arredondamentoModo: precificacao.arredondamentoModo,
+        },
+      });
+      setPrecificacao(resposta.dados);
+      setLucroTexto(String(resposta.dados.lucroPadraoPercentagem));
+      setArredondamentoTexto(((resposta.dados.arredondamentoCentavos ?? 0) / 100).toFixed(2));
+      setAviso("Configuração de precificação actualizada.");
+      window.setTimeout(() => setAviso(null), 4000);
+    } catch (falha) {
+      setErroPrecificacao(falha instanceof ErroApi ? falha.message : "Não foi possível guardar a precificação.");
+    } finally {
+      setAGuardarPrecificacao(false);
     }
   };
 
@@ -129,6 +175,65 @@ export default function Empresa() {
           </Cartao>
         </div>
       </div>
+
+      <Cartao
+        titulo="Precificação de venda"
+        descricao="Cálculo automático do preço de venda por acréscimo sobre o custo, exclusivo desta empresa"
+      >
+        {!precificacao ? (
+          <p className="text-sm text-muted">Sem permissão para consultar a configuração de precificação.</p>
+        ) : (
+          <form onSubmit={guardarPrecificacao} className="space-y-3">
+            {erroPrecificacao && <Alerta>{erroPrecificacao}</Alerta>}
+            <p className="text-sm leading-relaxed text-muted">
+              Preço de venda = preço de aquisição × (1 + percentagem de lucro ÷ 100). A percentagem incide sobre o
+              custo de aquisição (markup), não sobre o preço final. As percentagens por categoria definem-se em
+              Categorias farmacêuticas e podem ser alteradas produto a produto.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Campo
+                etiqueta="Percentagem padrão de lucro (%)"
+                inputMode="decimal"
+                value={lucroTexto}
+                onChange={(evento) => setLucroTexto(evento.target.value)}
+                ajuda="Preenche automaticamente novos cadastros."
+              />
+              <Campo
+                etiqueta="Arredondamento (Kz)"
+                inputMode="decimal"
+                value={arredondamentoTexto}
+                onChange={(evento) => setArredondamentoTexto(evento.target.value)}
+                ajuda="0,00 desactiva o arredondamento."
+              />
+              <Seletor
+                etiqueta="Modo de arredondamento"
+                value={precificacao.arredondamentoModo}
+                onChange={(evento) =>
+                  setPrecificacao({
+                    ...precificacao,
+                    arredondamentoModo: evento.target.value as ConfiguracaoPrecificacao["arredondamentoModo"],
+                  })
+                }
+                opcoes={[
+                  { valor: "nenhum", etiqueta: "Sem arredondamento" },
+                  { valor: "cima", etiqueta: "Para cima" },
+                  { valor: "baixo", etiqueta: "Para baixo" },
+                  { valor: "mais_proximo", etiqueta: "Ao mais próximo" },
+                ]}
+                vazio="Sem arredondamento"
+                ajuda="Aplicado ao preço de venda calculado."
+              />
+            </div>
+            {temPermissao("empresas:escrever") && (
+              <div className="flex justify-end border-t border-line/70 pt-3">
+                <Botao type="submit" carregando={aGuardarPrecificacao}>
+                  Guardar precificação
+                </Botao>
+              </div>
+            )}
+          </form>
+        )}
+      </Cartao>
 
       <Cartao titulo="Sincronização offline" descricao="Operações registadas nos dispositivos e respectivos estados">
         {!sync ? (

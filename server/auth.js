@@ -128,7 +128,7 @@ export const PERMISSOES_POR_PAPEL = {
     "empresas:ler", "filiais:ler", "filiais:escrever",
     "utilizadores:ler", "utilizadores:escrever", "utilizadores:revogar", "utilizadores:permissoes",
     "categorias:ler", "categorias:escrever",
-    "medicamentos:escrever", "clientes:escrever", "clientes:privacidade", "clientes:exportar", "clientes:fidelizacao",
+    "medicamentos:escrever", "medicamentos:precos:manual", "clientes:escrever", "clientes:privacidade", "clientes:exportar", "clientes:fidelizacao",
     "clientes:comunicar", "clientes:anonimizar", "fornecedores:ler", "fornecedores:escrever",
     "compras:ler", "compras:requisitar", "compras:escrever", "compras:anular", "compras:aprovar",
     "compras:receber", "compras:pagar", "compras:devolver", "compras:financeiro",

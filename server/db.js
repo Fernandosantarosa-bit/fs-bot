@@ -29,6 +29,11 @@ function garantirColuna(tabela, coluna, definicao) {
 
 garantirColuna("empresas", "tipo", "TEXT NOT NULL DEFAULT 'farmacia'");
 garantirColuna("empresas", "estado", "TEXT NOT NULL DEFAULT 'aprovada'");
+/* Precificação por acréscimo sobre o custo, configurável por empresa. */
+garantirColuna("empresas", "lucro_padrao_percentagem", "REAL NOT NULL DEFAULT 0");
+garantirColuna("empresas", "arredondamento_preco_centavos", "INTEGER NOT NULL DEFAULT 0");
+garantirColuna("empresas", "arredondamento_modo", "TEXT NOT NULL DEFAULT 'nenhum'");
+garantirColuna("categorias", "margem_percentagem", "REAL NOT NULL DEFAULT 0");
 db.exec("UPDATE empresas SET estado = 'aprovada' WHERE estado IS NULL OR estado = '';");
 
 garantirColuna("utilizadores", "email_confirmado", "INTEGER NOT NULL DEFAULT 0");
@@ -128,6 +133,14 @@ garantirColuna("medicamentos", "codigo_referencia", "TEXT");
 garantirColuna("medicamentos", "registo_sanitario", "TEXT");
 garantirColuna("medicamentos", "estado", "TEXT NOT NULL DEFAULT 'activo'");
 garantirColuna("medicamentos", "margem_percentagem", "REAL NOT NULL DEFAULT 0");
+garantirColuna("medicamentos", "percentagem_lucro", "REAL");
+garantirColuna("medicamentos", "preco_ajustado_manualmente", "INTEGER NOT NULL DEFAULT 0");
+/* 1 = classificação de dispensa validada explicitamente por um utilizador. */
+garantirColuna("medicamentos", "dispensa_classificada", "INTEGER NOT NULL DEFAULT 0");
+garantirColuna("despesas", "pago", "INTEGER NOT NULL DEFAULT 0");
+garantirColuna("despesas", "data_pagamento", "TEXT");
+garantirColuna("medicamento_precos_historico", "percentagem_lucro", "REAL");
+garantirColuna("medicamento_precos_historico", "ajuste_manual", "INTEGER NOT NULL DEFAULT 0");
 garantirColuna("medicamentos", "desconto_maximo_percentagem", "REAL NOT NULL DEFAULT 0");
 garantirColuna("medicamentos", "subcategoria", "TEXT");
 garantirColuna("medicamentos", "classificacao_atc", "TEXT");

@@ -718,7 +718,7 @@ export function pesquisarCatalogo(empresaId, filialId, termo, { categoriaId = nu
   return all(
     `SELECT m.id, m.nome, m.dci, m.principio_activo, m.codigo_barras, m.codigo_interno,
             m.dosagem, m.forma_farmaceutica, m.apresentacao, m.concentracao, m.fabricante,
-            m.preco_venda_centavos, m.stock_minimo, m.requer_receita, m.controlado,
+            m.preco_venda_centavos, m.stock_minimo, m.requer_receita, m.controlado, m.dispensa_classificada,
             m.categoria_controlo, m.imagem_url, c.nome AS categoria, c.id AS categoria_id,
             (SELECT COALESCE(SUM(ms.quantidade),0)
                FROM movimentos_stock ms JOIN lotes l ON l.id = ms.lote_id

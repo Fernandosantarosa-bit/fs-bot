@@ -15,6 +15,19 @@ import {
 
 /* ------------------------------- Tipos ---------------------------------- */
 
+interface PrecoARevisar {
+  medicamentoId: string;
+  medicamentoNome: string;
+  custoAnteriorCentavos: number;
+  custoNovoCentavos: number;
+  precoVendaCentavos: number;
+  precoVendaSugeridoCentavos: number;
+  percentagemLucro: number;
+  ajusteManual: boolean;
+  precoDesactualizado: boolean;
+  vendeAbaixoDoCusto: boolean;
+}
+
 interface Opcao { id: string; nome: string }
 interface Filial { id: string; nome: string }
 
@@ -1192,6 +1205,7 @@ function DetalheOrdem({
   const [observacoes, setObservacoes] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [aProcessar, setAProcessar] = useState(false);
+  const [precosARevisar, setPrecosARevisar] = useState<PrecoARevisar[]>([]);
 
   const actualizar = (indice: number, campo: string, valor: string) => {
     setLinhas(linhas.map((linha, i) => (i === indice ? { ...linha, [campo]: valor } : linha)));
@@ -1202,7 +1216,7 @@ function DetalheOrdem({
     setErro(null);
     setAProcessar(true);
     try {
-      await pedir("/compras/recepcoes", {
+      const resposta = await pedir<{ dados: { precosARevisar?: PrecoARevisar[] } }>("/compras/recepcoes", {
         metodo: "POST",
         corpo: {
           ordemId: ordem.id,
@@ -1220,6 +1234,7 @@ function DetalheOrdem({
           })),
         },
       });
+      setPrecosARevisar(resposta.dados?.precosARevisar ?? []);
       await onActualizar();
     } catch (falha) {
       setErro(falha instanceof ErroApi ? falha.message : "Não foi possível registar a recepção.");
@@ -1232,6 +1247,27 @@ function DetalheOrdem({
     <Modal aberto titulo={`Encomenda ${ordem.numero}`} descricao={`${ordem.fornecedor_nome} · ${ordem.filial_nome ?? ""}`} onFechar={onFechar} largura="max-w-5xl">
       <div className="space-y-4">
         {erro && <Alerta>{erro}</Alerta>}
+        {precosARevisar.length > 0 && (
+          <Alerta tom="aviso">
+            <p className="font-medium">Custo de aquisição actualizado — reveja o preço de venda</p>
+            <p className="mt-1 text-xs">
+              O preço de venda <strong>não</strong> foi alterado automaticamente. Actualize-o em Medicamentos para
+              manter a margem pretendida; as vendas já registadas não são afectadas.
+            </p>
+            <ul className="mt-2 space-y-1 text-xs">
+              {precosARevisar.map((preco) => (
+                <li key={preco.medicamentoId}>
+                  <span className="font-medium">{preco.medicamentoNome}</span>: custo {kz(preco.custoAnteriorCentavos)} →{" "}
+                  {kz(preco.custoNovoCentavos)} · preço actual {kz(preco.precoVendaCentavos)} · sugerido{" "}
+                  {kz(preco.precoVendaSugeridoCentavos)} ({preco.percentagemLucro}%)
+                  {preco.vendeAbaixoDoCusto && (
+                    <span className="ml-1 font-semibold text-alert-600">Vende abaixo do custo</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Alerta>
+        )}
         <div className="grid gap-3 sm:grid-cols-4">
           <Kpi etiqueta="Estado" valor={ESTADOS[ordem.estado]?.rotulo ?? ordem.estado} />
           <Kpi etiqueta="Total" valor={kz(ordem.total_centavos)} />

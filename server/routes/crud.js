@@ -35,7 +35,7 @@ function preparar(campos, dados, { parcial = false } = {}) {
 export function recursoCrud(router, {
   rota, tabela, campos, permissaoLer, permissaoEscrever,
   pesquisa = [], ordem = "nome", escopo = "empresa", ativoPorOmissao = true, entidade,
-  validar = null,
+  validar = null, depoisDeGuardar = null,
 }) {
   const nomeEntidade = entidade ?? tabela;
 
@@ -76,6 +76,7 @@ export function recursoCrud(router, {
       [id, ...colunas.map((c) => valores[c])],
     );
     auditar(req, { acao: "criar", entidade: nomeEntidade, entidadeId: id, detalhes: { ...req.body, empresa_id: undefined } });
+    if (depoisDeGuardar) depoisDeGuardar({ req, id, valores, existente: null, criado: true });
     res.status(201).json({ dados: get(`SELECT * FROM ${tabela} WHERE id = ?`, [id]) });
   }));
 
@@ -83,14 +84,17 @@ export function recursoCrud(router, {
     const existente = get(`SELECT * FROM ${tabela} WHERE id = ? AND empresa_id = ?`, [req.params.id, req.auth.empresaId]);
     if (!existente) throw erro404();
     const valores = preparar(campos(req), req.body ?? {}, { parcial: true });
+    /* validar() pode acrescentar colunas derivadas (ex.: preço de venda calculado),
+       por isso as colunas são recolhidas depois do hook. */
+    if (validar) validar({ req, valores, existente });
     const colunas = Object.keys(valores);
     if (colunas.length === 0) throw erro400("Nada para actualizar.");
-    if (validar) validar({ req, valores, existente });
     run(
       `UPDATE ${tabela} SET ${colunas.map((c) => `${c} = ?`).join(", ")} WHERE id = ? AND empresa_id = ?`,
       [...colunas.map((c) => valores[c]), req.params.id, req.auth.empresaId],
     );
     auditar(req, { acao: "actualizar", entidade: nomeEntidade, entidadeId: req.params.id, detalhes: valores });
+    if (depoisDeGuardar) depoisDeGuardar({ req, id: req.params.id, valores, existente, criado: false });
     res.json({ dados: get(`SELECT * FROM ${tabela} WHERE id = ?`, [req.params.id]) });
   }));
 
