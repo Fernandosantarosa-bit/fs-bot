@@ -24,11 +24,7 @@ import { notificarRespostaTicket } from "../services/notificacoes-suporte.js";
 const router = Router();
 const erros = (fn) => assegurar(fn);
 
-router.use("/admin", (req, res, next) => {
-  // Endpoint de limpeza de dados de teste: protegido por token proprio.
-  if (req.path === "/limpeza/dados-teste") return next();
-  return exigirAcessoPlataforma(req, res, next);
-});
+router.use("/admin", exigirAcessoPlataforma);
 
 // Guardas por domínio. Rotas não cobertas por nenhum prefixo abaixo não existem,
 // por isso o acesso por omissão é negado.
@@ -1914,11 +1910,7 @@ router.get("/admin/backups/:nome/download", erros((req, res) => {
   res.download(caminho, nome);
 }));
 
-const LIMPEZA_DADOS_TESTE_TOKEN = "LIMPEZA-21e9231e576c4a60d4f96ba70f0d30e97ad84a983a26a34c";
-
-router.post("/admin/limpeza/dados-teste", erros(async (req, res) => {
-  const tokenFornecido = String(req.headers["x-limpeza-token"] ?? req.body?.token ?? "");
-  if (!tokenFornecido || tokenFornecido !== LIMPEZA_DADOS_TESTE_TOKEN) throw erro403("Acesso negado.");
+router.post("/admin/limpeza/dados-teste", exigirPermissaoPlataforma("plataforma:seguranca"), erros(async (req, res) => {
 
   // Identificar empresas de teste (apenas farmacias; nunca a plataforma).
   const empresasTeste = all(
