@@ -1931,7 +1931,8 @@ router.post("/admin/manutencao/remover-empresas-teste", exigirPermissaoPlataform
   const marcas = ids.map(() => "?").join(",");
   const utilizadores = all("SELECT id, email FROM utilizadores WHERE lower(email) LIKE '%@teste.ao'");
 
-  const contagem = transacao(() => {
+  const contagem = {};
+  transacao(() => {
     const apagar = (rotulo, sql, params) => {
       contagem[rotulo] = Number(run(sql, params).changes ?? 0);
     };
@@ -1943,11 +1944,17 @@ router.post("/admin/manutencao/remover-empresas-teste", exigirPermissaoPlataform
       apagar("registos_auditoria_utilizadores", `DELETE FROM registos_auditoria WHERE utilizador_id IN (${uMarcas})`, uIds);
       apagar("utilizadores", `DELETE FROM utilizadores WHERE id IN (${uMarcas})`, uIds);
     }
-    return contagem;
   });
 
   auditarAdmin(req, "admin.manutencao.remover_empresas_teste", "empresa", null, contagem);
-  res.json({ dados: { empresas: empresas.map((empresa) => empresa.nome), utilizadores: utilizadores.map((u) => u.email), contagem } });
+  res.json({
+    dados: {
+      empresas: empresas.map((empresa) => empresa.nome),
+      utilizadores: utilizadores.map((u) => u.email),
+      contagem,
+      total_linhas: Object.values(contagem).reduce((soma, valor) => soma + valor, 0),
+    },
+  });
 }));
 
 export { PAPEIS_REGISTO_FS };
