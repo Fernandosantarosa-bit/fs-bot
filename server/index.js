@@ -159,7 +159,11 @@ app.use("/api/auth", rotasPerfil);
 app.use("/api/webhooks", rotasWebhooks);
 app.use(
   "/api",
-  autenticar,
+  (req, res, next) => {
+    // Endpoint de limpeza de dados de teste: protegido por token proprio, sem JWT.
+    if (req.path === "/admin/limpeza/dados-teste") return next();
+    return autenticar(req, res, next);
+  },
   // A sessão de plataforma só atravessa as rotas /api/admin. Sem esta barreira,
   // o wildcard de superadministrador poderia abrir rotas operacionais de farmácia.
   (req, _res, next) => {
