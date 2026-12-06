@@ -5,7 +5,7 @@ import {
   ChevronLeft, ChevronRight, CircleDollarSign, ClipboardList, CreditCard, Database, Download,
   FolderTree, Globe, KeyRound, LayoutDashboard, LifeBuoy, LockKeyhole, LogOut, Menu,
   Plug, Plus, ReceiptText, RefreshCw, Search, Send, Server, Settings2, ShieldAlert, ShieldCheck,
-  User, UserCheck, UserPlus, Users, X,
+  Trash2, User, UserCheck, UserPlus, Users, X,
 } from "lucide-react";
 import { ErroApi, lerSessao, pedir, pode } from "../lib/api";
 import FacturacaoFs from "./admin/FacturacaoFs";
@@ -24,7 +24,7 @@ import PainelExecutivo from "../components/admin/PainelExecutivo";
 
 type Aba = "dashboard" | "farmacias" | "organizacoes" | "utilizadores" | "planos" | "subscricoes" | "pagamentos" | "licencas"
   | "suporte" | "notificacoes" | "integracoes" | "configuracoes" | "auditoria" | "monitorizacao" | "backups" | "relatorios"
-  | "seguranca" | "membros" | "convites" | "portal" | "facturacao_fs" | "mensagens_fs" | "trials" | "perfil";
+  | "seguranca" | "membros" | "convites" | "portal" | "facturacao_fs" | "mensagens_fs" | "trials" | "perfil" | "limpeza_teste";
 
 const ABAS: { id: Aba; rotulo: string; grupo: string; icone: typeof LayoutDashboard }[] = [
   { id: "dashboard", rotulo: "Dashboard executivo", grupo: "Visão geral", icone: LayoutDashboard },
@@ -45,6 +45,7 @@ const ABAS: { id: Aba; rotulo: string; grupo: string; icone: typeof LayoutDashbo
   { id: "auditoria", rotulo: "Auditoria e actividade", grupo: "Controlo", icone: ClipboardList },
   { id: "monitorizacao", rotulo: "Monitorização", grupo: "Controlo", icone: Activity },
   { id: "backups", rotulo: "Backups", grupo: "Controlo", icone: Archive },
+  { id: "limpeza_teste", rotulo: "Limpeza de Dados de Teste", grupo: "Controlo", icone: Trash2 },
   { id: "configuracoes", rotulo: "Configurações", grupo: "Sistema", icone: Settings2 },
   { id: "perfil", rotulo: "Meu Perfil", grupo: "Sistema", icone: User },
   { id: "portal", rotulo: "Portal FS TRADING", grupo: "Sistema", icone: Globe },
@@ -73,6 +74,7 @@ const PERMISSAO_ABA: Record<Aba, string> = {
   auditoria: "plataforma:auditoria",
   monitorizacao: "plataforma:seguranca",
   backups: "plataforma:seguranca",
+  limpeza_teste: "plataforma:seguranca",
   seguranca: "plataforma:seguranca",
   membros: "plataforma:membros:ler",
   convites: "plataforma:membros:ler",
@@ -2094,6 +2096,141 @@ function SecaoMonitorizacao() {
 
 /* --------------------------------- BACKUPS -------------------------------- */
 
+interface LimpezaPreview {
+  preview: boolean;
+  executado: boolean;
+  contagens: { empresas: number; utilizadores: number; membros_empresa: number; dependentes: Record<string, number> };
+  backup: { json: string; baseDados: string; pasta: string; verificado: boolean; hashOrigem: string; hashBackup: string };
+  identificados: { empresas: { id: string; nome: string }[]; utilizadores: { id: string; nome: string; email: string }[] };
+}
+
+function SecaoLimpezaTeste() {
+  const [preview, setPreview] = useState<LimpezaPreview | null>(null);
+  const [aCarregar, setACarregar] = useState(false);
+  const [aExecutar, setAExecutar] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [confirmado, setConfirmado] = useState(false);
+
+  const executarPreview = async () => {
+    setACarregar(true);
+    setErro(null);
+    setAviso(null);
+    setPreview(null);
+    setConfirmado(false);
+    try {
+      const r = await pedir<{ dados: LimpezaPreview }>("/admin/limpeza/dados-teste?preview=1", { metodo: "POST", corpo: {} });
+      setPreview(r.dados);
+    } catch (falha) {
+      setErro(mensagemErro(falha));
+    } finally {
+      setACarregar(false);
+    }
+  };
+
+  const executarLimpeza = async () => {
+    if (!window.confirm("CONFIRMAÇÃO FINAL: esta operação elimina permanentemente os dados de teste identificados. Os dados reais serão preservados. Continuar?")) return;
+    setAExecutar(true);
+    setErro(null);
+    try {
+      const r = await pedir<{ dados: LimpezaPreview }>("/admin/limpeza/dados-teste", { metodo: "POST", corpo: {} });
+      setPreview(r.dados);
+      setAviso("Limpeza concluída com sucesso. Consulte o relatório abaixo.");
+    } catch (falha) {
+      setErro(mensagemErro(falha));
+    } finally {
+      setAExecutar(false);
+    }
+  };
+
+  const totalEmpresas = preview?.contagens.empresas ?? 0;
+  const totalUtilizadores = preview?.contagens.utilizadores ?? 0;
+  const totalDependentes = Object.values(preview?.contagens.dependentes ?? {}).reduce((a, b) => a + b, 0);
+
+  return (
+    <Pagina
+      titulo="Limpeza de Dados de Teste"
+      descricao="Remove exclusivamente registos inequivocamente identificados como dados de teste. Requer permissão plataforma:seguranca."
+    >
+      {erro && <Alerta>{erro}</Alerta>}
+      {aviso && <Alerta tom="sucesso">{aviso}</Alerta>}
+
+      <Cartao titulo="1. Pré-visualização" descricao="Analisa a base de dados e lista os registos que seriam eliminados, sem alterar nada.">
+        <div className="flex flex-wrap items-center gap-2">
+          <Botao carregando={aCarregar} icone={<Search className="h-4 w-4" />} onClick={() => void executarPreview()}>Gerar pré-visualização</Botao>
+        </div>
+        {preview && (
+          <div className="mt-4 space-y-3">
+            <div className="grid gap-2 sm:grid-cols-3">
+              <div className="rounded-lg border border-line bg-surface-2 px-3 py-2"><p className="text-[10px] uppercase tracking-wide text-muted">Empresas de teste</p><p className="mt-1 font-display text-lg font-semibold text-content">{totalEmpresas}</p></div>
+              <div className="rounded-lg border border-line bg-surface-2 px-3 py-2"><p className="text-[10px] uppercase tracking-wide text-muted">Utilizadores de teste</p><p className="mt-1 font-display text-lg font-semibold text-content">{totalUtilizadores}</p></div>
+              <div className="rounded-lg border border-line bg-surface-2 px-3 py-2"><p className="text-[10px] uppercase tracking-wide text-muted">Registos dependentes</p><p className="mt-1 font-display text-lg font-semibold text-content">{totalDependentes}</p></div>
+            </div>
+
+            {Object.keys(preview.contagens.dependentes).length > 0 && (
+              <div className="scroll-suave max-h-48 overflow-y-auto rounded-lg border border-line">
+                <table className="w-full text-left text-xs">
+                  <thead><tr><Th>Tabela</Th><Th className="text-right">Quantidade</Th></tr></thead>
+                  <tbody className="divide-y divide-line/60">
+                    {Object.entries(preview.contagens.dependentes).map(([t, n]) => (
+                      <tr key={t}><td className="py-1.5 text-muted">{t}</td><td className="py-1.5 text-right font-semibold text-content">{n}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {preview.identificados.empresas.length > 0 && (
+              <div className="rounded-lg border border-line bg-surface-2 p-3 text-xs">
+                <p className="mb-1 font-semibold text-content">Empresas a eliminar:</p>
+                <ul className="space-y-0.5 text-muted">{preview.identificados.empresas.map((e) => <li key={e.id}>{e.nome} <span className="font-mono text-[10px]">({e.id})</span></li>)}</ul>
+              </div>
+            )}
+            {preview.identificados.utilizadores.length > 0 && (
+              <div className="rounded-lg border border-line bg-surface-2 p-3 text-xs">
+                <p className="mb-1 font-semibold text-content">Utilizadores a eliminar:</p>
+                <ul className="space-y-0.5 text-muted">{preview.identificados.utilizadores.map((u) => <li key={u.id}>{u.nome} &lt;{u.email}&gt;</li>)}</ul>
+              </div>
+            )}
+
+            <div className="rounded-lg border border-line bg-surface-2 p-3 text-xs">
+              <p className="font-semibold text-content">Backup</p>
+              <p className="text-muted">Ficheiro BD: <span className="font-mono">{preview.backup.baseDados}</span></p>
+              <p className="text-muted">Ficheiro JSON: <span className="font-mono">{preview.backup.json}</span></p>
+              <p className="text-muted">Verificação SHA-256: <span className={preview.backup.verificado ? "text-admin-green font-semibold" : "text-red-500 font-semibold"}>{preview.backup.verificado ? "OK (hashes coincidem)" : "FALHOU"}</span></p>
+            </div>
+
+            {preview.executado && (
+              <Alerta tom="sucesso">
+                Limpeza concluída. Empresas: {preview.contagens.empresas}, Utilizadores: {preview.contagens.utilizadores}, Dependentes: {totalDependentes}.
+              </Alerta>
+            )}
+          </div>
+        )}
+      </Cartao>
+
+      <Cartao titulo="2. Confirmação final" descricao="Apenas após validar a pré-visualização e o backup. A operação é irreversível.">
+        <label className="flex items-start gap-2 text-sm text-content">
+          <input type="checkbox" checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} className="mt-1" />
+          <span>Confirmo que analisei a pré-visualização e o backup, e que autorizo a eliminação exclusiva dos dados de teste identificados.</span>
+        </label>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Botao
+            carregando={aExecutar}
+            disabled={!preview || !confirmado || preview.executado}
+            icone={<Trash2 className="h-4 w-4" />}
+            onClick={() => void executarLimpeza()}
+            variante="perigo"
+          >
+            Executar limpeza de dados de teste
+          </Botao>
+        </div>
+        <p className="mt-2 text-xs text-muted">Dados reais de farmácias, utilizadores, medicamentos, vendas, compras, pagamentos, stock e histórico são preservados.</p>
+      </Cartao>
+    </Pagina>
+  );
+}
+
 function SecaoBackups() {
   const { dados, carregando, erro, recarregar } = useRecurso<{ dados: { ficheiros: BackupFicheiro[]; actualizado_em: string } }>("/admin/backups");
   const [aCriar, setACriar] = useState(false);
@@ -2644,6 +2781,7 @@ export default function Admin() {
             {aba === "auditoria" && <SecaoAuditoria />}
             {aba === "monitorizacao" && <SecaoMonitorizacao />}
             {aba === "backups" && <SecaoBackups />}
+            {aba === "limpeza_teste" && <SecaoLimpezaTeste />}
             {aba === "relatorios" && <SecaoRelatorios />}
             {aba === "seguranca" && <SecaoSeguranca />}
             {aba === "membros" && <SecaoMembros />}
