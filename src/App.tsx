@@ -49,6 +49,7 @@ import FarmGestIA from "./pages/FarmGestIA";
 import AssistenteIA from "./pages/AssistenteIA";
 import Importacao from "./pages/Importacao";
 import Configuracoes from "./pages/Configuracoes";
+import MeuPerfil from "./pages/MeuPerfil";
 import Admin from "./pages/Admin";
 import AdminEntrar from "./pages/AdminEntrar";
 import PrimeiroAcessoFS from "./pages/PrimeiroAcessoFS";
@@ -145,6 +146,7 @@ export default function App() {
         <Route path="assistente" element={<AssistenteIA />} />
         <Route path="importacao" element={<Importacao />} />
         <Route path="configuracoes" element={<Configuracoes />} />
+        <Route path="perfil" element={<MeuPerfil />} />
         <Route path="mensagens-admin" element={<MensagensFarmacia />} />
         <Route path="assinatura" element={<Assinatura />} />
         <Route path="empresa" element={<Empresa />} />

@@ -566,9 +566,17 @@ export default function Layout() {
               )}
 
               <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-2 py-1.5">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-navy-700 to-sky-500 text-[11px] font-bold text-white">
-                  {iniciais || "TF"}
-                </span>
+                {sessao.utilizador.avatar_url ? (
+                  <img
+                    src={sessao.utilizador.avatar_url}
+                    alt="Avatar"
+                    className="h-7 w-7 rounded-full object-cover"
+                  />
+                ) : (
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-navy-700 to-sky-500 text-[11px] font-bold text-white">
+                    {iniciais || "TF"}
+                  </span>
+                )}
                 <span className="hidden text-right sm:block">
                   <span className="block max-w-[120px] truncate text-[11px] font-semibold text-content">
                     {sessao.utilizador.nome}

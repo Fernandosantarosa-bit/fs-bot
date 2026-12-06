@@ -6,6 +6,7 @@ import { autenticar, verificarAcessoOperacional } from "./auth.js";
 import { caminhoBaseDados, all as dbAll, run as dbRun } from "./db.js";
 import { ErroApi, erro403 } from "./erros.js";
 import rotasAuth from "./routes/auth.js";
+import rotasPerfil from "./routes/perfil.js";
 import rotasCadastros from "./routes/cadastros.js";
 import rotasClientes from "./routes/clientes.js";
 import rotasCompras from "./routes/compras.js";
@@ -154,6 +155,7 @@ app.get("/sitemap.xml", (req, res) => {
 });
 
 app.use("/api/auth", rotasAuth);
+app.use("/api/auth", rotasPerfil);
 app.use("/api/webhooks", rotasWebhooks);
 app.use(
   "/api",
@@ -203,6 +205,11 @@ app.use(
 app.use("/api", (_req, res) => {
   res.status(404).json({ erro: "Rota de API nao encontrada." });
 });
+
+const pastaUploads = path.join(raiz, "data", "uploads");
+if (fs.existsSync(pastaUploads)) {
+  app.use("/uploads", express.static(pastaUploads, { maxAge: "7d" }));
+}
 
 const pastaDist = path.join(raiz, "dist");
 if (fs.existsSync(pastaDist)) {

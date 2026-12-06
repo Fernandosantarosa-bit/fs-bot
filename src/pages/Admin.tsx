@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Activity, Archive, BarChart3, Bell, Building2, CalendarDays, CheckCircle2, Clock,
+  Activity, Archive, BarChart3, Bell, Building2, CalendarDays, Clock,
   ChevronLeft, ChevronRight, CircleDollarSign, ClipboardList, CreditCard, Database, Download,
   FolderTree, Globe, KeyRound, LayoutDashboard, LifeBuoy, LockKeyhole, LogOut, Menu,
   Plug, Plus, ReceiptText, RefreshCw, Search, Send, Server, Settings2, ShieldAlert, ShieldCheck,
-  UserCheck, UserPlus, Users, X,
+  User, UserCheck, UserPlus, Users, X,
 } from "lucide-react";
 import { ErroApi, lerSessao, pedir, pode } from "../lib/api";
 import FacturacaoFs from "./admin/FacturacaoFs";
 import MensagensFs from "./admin/MensagensFs";
+import MeuPerfil from "./MeuPerfil";
 import { useAuth } from "../lib/auth";
 import { dataAO, dataHoraAO, hojeAo, kz, kzInput, paraCentavos } from "../lib/format";
 import {
@@ -19,11 +20,11 @@ import {
 import Logotipo from "../components/Logotipo";
 import RodapeInstitucional from "../components/RodapeInstitucional";
 import AdminFab, { type AccaoRapida, type PreferenciasAdmin } from "../components/admin/AdminFab";
-import DashboardCharts from "../components/admin/DashboardCharts";
+import PainelExecutivo from "../components/admin/PainelExecutivo";
 
 type Aba = "dashboard" | "farmacias" | "organizacoes" | "utilizadores" | "planos" | "subscricoes" | "pagamentos" | "licencas"
   | "suporte" | "notificacoes" | "integracoes" | "configuracoes" | "auditoria" | "monitorizacao" | "backups" | "relatorios"
-  | "seguranca" | "membros" | "convites" | "portal" | "facturacao_fs" | "mensagens_fs" | "trials";
+  | "seguranca" | "membros" | "convites" | "portal" | "facturacao_fs" | "mensagens_fs" | "trials" | "perfil";
 
 const ABAS: { id: Aba; rotulo: string; grupo: string; icone: typeof LayoutDashboard }[] = [
   { id: "dashboard", rotulo: "Dashboard executivo", grupo: "Visão geral", icone: LayoutDashboard },
@@ -45,6 +46,7 @@ const ABAS: { id: Aba; rotulo: string; grupo: string; icone: typeof LayoutDashbo
   { id: "monitorizacao", rotulo: "Monitorização", grupo: "Controlo", icone: Activity },
   { id: "backups", rotulo: "Backups", grupo: "Controlo", icone: Archive },
   { id: "configuracoes", rotulo: "Configurações", grupo: "Sistema", icone: Settings2 },
+  { id: "perfil", rotulo: "Meu Perfil", grupo: "Sistema", icone: User },
   { id: "portal", rotulo: "Portal FS TRADING", grupo: "Sistema", icone: Globe },
   { id: "facturacao_fs", rotulo: "FACTURAS", grupo: "Gestão", icone: ReceiptText },
   { id: "mensagens_fs", rotulo: "Mensagens", grupo: "Comunicação", icone: Send },
@@ -67,6 +69,7 @@ const PERMISSAO_ABA: Record<Aba, string> = {
   notificacoes: "plataforma:painel:ler",
   integracoes: "plataforma:integracoes",
   configuracoes: "plataforma:configuracao",
+  perfil: "plataforma:painel:ler",
   auditoria: "plataforma:auditoria",
   monitorizacao: "plataforma:seguranca",
   backups: "plataforma:seguranca",
@@ -84,26 +87,6 @@ interface Paginacao {
   limite: number;
   total: number;
   paginas: number;
-}
-
-interface Dashboard {
-  plataforma: { nome: string; empresa_id: string };
-  farmacias: { total: number; activas: number; suspensas: number; pendentes: number };
-  utilizadores: { total: number; online?: number };
-  organizacoes?: { total: number; activas: number };
-  filiais?: { total: number; activas: number };
-  subscricoes: { activas: number; expiradas: number; a_vencer?: number };
-  licencas: { activas: number };
-  suporte: { abertos: number; total: number };
-  notificacoes?: { nao_lidas: number };
-  receita?: { bruta_centavos: number; recebida_centavos: number; reembolsos_centavos: number; pendente_centavos: number; mes_atual_centavos: number; mes_anterior_centavos: number; evolucao_percentual: number | null; moeda: string };
-  pagamentos?: { pendentes: number; pendentes_centavos: number };
-  seguranca: { alertas: number; administradores?: number };
-  sessao: { ultimo_acesso_em: string | null };
-  receita_efectiva: { valor_centavos: number | null; moeda: string; estado: string; motivo: string };
-  servicos: { nome: string; estado: string }[];
-  eventos: Evento[];
-  actualizado_em: string;
 }
 
 interface Evento {
@@ -232,184 +215,7 @@ function PaginacaoBarra({ paginacao, aoMudar }: { paginacao?: Paginacao; aoMudar
 /* ------------------------------- DASHBOARD ------------------------------- */
 
 function SecaoDashboard() {
-  const { sessao } = useAuth();
-  const { dados, carregando, erro } = useRecurso<{ dados: Dashboard }>("/admin/dashboard");
-  const topFarmacias = useRecurso<{ dados: { id: string; nome: string; subscricoes_activas: number; receita_confirmada_centavos: number; filiais_activas: number; utilizadores: number }[]; actualizado_em: string }>("/admin/dashboard/top-farmacias?limit=5");
-  const [agora, setAgora] = useState(() => new Date());
-
-  useEffect(() => {
-    const intervalo = window.setInterval(() => setAgora(new Date()), 30_000);
-    return () => window.clearInterval(intervalo);
-  }, []);
-
-  if (carregando) return <Carregando texto="A carregar indicadores reais da plataforma…" />;
-  if (erro) return <Alerta>{erro}</Alerta>;
-  if (!dados) return null;
-  const d = dados.dados;
-  const dataLuanda = agora.toLocaleDateString("pt-PT", {
-    timeZone: "Africa/Luanda", weekday: "long", day: "2-digit", month: "long", year: "numeric",
-  });
-  const horaLuanda = agora.toLocaleTimeString("pt-PT", {
-    timeZone: "Africa/Luanda", hour: "2-digit", minute: "2-digit",
-  });
-  const estadoApi = d.servicos.find((servico) => servico.nome.toLowerCase().includes("api"))?.estado ?? "indisponivel";
-  const estadoBaseDados = d.servicos.find((servico) => servico.nome.toLowerCase().includes("base"))?.estado ?? "indisponivel";
-
-  return (
-    <Pagina
-      titulo="Bem-vindo ao Centro de Controlo FS TRADING."
-      descricao={`${sessao?.utilizador.nome ?? "Superadministrador"} · ${dataLuanda} · ${horaLuanda} (Luanda)`}
-      accoes={<span className="text-xs text-muted">Actualizado {dataHoraAO(d.actualizado_em)}</span>}
-    >
-      <div className="admin-glass relative overflow-hidden rounded-2xl px-5 py-5">
-        <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-admin-green/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 left-1/4 h-48 w-48 rounded-full bg-admin-lime/10 blur-3xl" />
-        <div className="relative flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-admin-lime">Centro de Controlo · FS TRADING</p>
-            <p className="mt-1 font-display text-lg font-semibold text-content sm:text-xl">Visão consolidada da plataforma LUGAFARMA</p>
-            <p className="mt-1 text-xs text-muted">
-              Sessão de {sessao?.utilizador.email ?? "—"} · perfil {sessao?.papel ?? "—"}
-              {d.sessao.ultimo_acesso_em ? ` · último acesso ${dataHoraAO(d.sessao.ultimo_acesso_em)}` : ""}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-admin-green/25 bg-admin-green/10 px-2.5 py-1 text-[10px] font-semibold text-admin-lime">
-              <span className="h-1.5 w-1.5 rounded-full bg-admin-green" /> API {estadoApi}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/20 bg-sky-400/10 px-2.5 py-1 text-[10px] font-semibold text-sky-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-sky-400" /> Base de dados {estadoBaseDados}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[.04] px-2.5 py-1 text-[10px] font-semibold text-muted">
-              <ShieldCheck className="h-3 w-3 text-admin-green" /> Sessão protegida
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <Kpi etiqueta="Total de farmácias" valor={String(d.farmacias.total)} icone={<Building2 className="h-5 w-5" />} tom="navy" />
-        <Kpi etiqueta="Farmácias activas" valor={String(d.farmacias.activas)} detalhe={`${d.farmacias.suspensas} suspensa(s)`} icone={<CheckCircle2 className="h-5 w-5" />} tom="mint" />
-        <Kpi etiqueta="Farmácias pendentes" valor={String(d.farmacias.pendentes)} detalhe="Sem subscrição activa" icone={<Activity className="h-5 w-5" />} tom="amber" />
-        <Kpi etiqueta="Farmácias suspensas" valor={String(d.farmacias.suspensas)} detalhe="Acesso operacional bloqueado" icone={<ShieldAlert className="h-5 w-5" />} tom="navy" />
-        <Kpi etiqueta="Utilizadores de farmácias" valor={String(d.utilizadores.total)} detalhe={d.utilizadores.online != null ? `${d.utilizadores.online} online (15 min)` : undefined} icone={<Users className="h-5 w-5" />} tom="sky" />
-        <Kpi etiqueta="Organizações" valor={String(d.organizacoes?.total ?? 0)} detalhe={`${d.organizacoes?.activas ?? 0} activas`} icone={<Building2 className="h-5 w-5" />} tom="navy" />
-        <Kpi etiqueta="Filiais" valor={String(d.filiais?.total ?? 0)} detalhe={`${d.filiais?.activas ?? 0} activas`} icone={<FolderTree className="h-5 w-5" />} tom="sky" />
-        <Kpi etiqueta="Subscrições a vencer" valor={String(d.subscricoes.a_vencer ?? 0)} detalhe="Próximos 30 dias" icone={<CalendarDays className="h-5 w-5" />} tom="amber" />
-        <Kpi etiqueta="Pagamentos pendentes" valor={String(d.pagamentos?.pendentes ?? 0)} detalhe={d.pagamentos ? kz(d.pagamentos.pendentes_centavos) : undefined} icone={<CircleDollarSign className="h-5 w-5" />} tom="amber" />
-        <Kpi etiqueta="Receita do mês" valor={d.receita ? kz(d.receita.mes_atual_centavos) : "—"} detalhe={d.receita?.evolucao_percentual != null ? `Evolução ${d.receita.evolucao_percentual}%` : undefined} icone={<CircleDollarSign className="h-5 w-5" />} tom="mint" />
-        <Kpi etiqueta="Subscrições activas" valor={String(d.subscricoes.activas)} icone={<CreditCard className="h-5 w-5" />} tom="mint" />
-        <Kpi etiqueta="Subscrições expiradas" valor={String(d.subscricoes.expiradas)} icone={<CalendarDays className="h-5 w-5" />} tom="amber" />
-        <Kpi
-          etiqueta="Receita confirmada"
-          valor={d.receita_efectiva.valor_centavos == null ? "Não configurada" : kz(d.receita_efectiva.valor_centavos)}
-          detalhe={d.receita_efectiva.motivo}
-          icone={<CircleDollarSign className="h-5 w-5" />}
-          tom="mint"
-        />
-        <Kpi etiqueta="Suporte pendente" valor={String(d.suporte.abertos)} detalhe={`${d.suporte.total} no total`} icone={<LifeBuoy className="h-5 w-5" />} tom="sky" />
-        <Kpi etiqueta="Alertas de segurança" valor={String(d.seguranca.alertas)} detalhe="Falhas de login nas últimas 24 h" icone={<LockKeyhole className="h-5 w-5" />} tom="amber" />
-        <Kpi etiqueta="Notificações não lidas" valor={String(d.notificacoes?.nao_lidas ?? 0)} icone={<Bell className="h-5 w-5" />} tom="sky" />
-        <Kpi etiqueta="Administradores FS" valor={String(d.seguranca.administradores ?? 0)} icone={<ShieldCheck className="h-5 w-5" />} tom="navy" />
-      </div>
-
-      <Cartao titulo="Alertas accionáveis" descricao="Situações que exigem atenção da administração da plataforma.">
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { etiqueta: "Farmácias pendentes", valor: d.farmacias.pendentes, tom: d.farmacias.pendentes > 0 ? "aviso" : "sucesso", detalhe: "Sem subscrição activa" },
-            { etiqueta: "Subscrições a vencer", valor: d.subscricoes.a_vencer ?? 0, tom: (d.subscricoes.a_vencer ?? 0) > 0 ? "aviso" : "sucesso", detalhe: "Próximos 30 dias" },
-            { etiqueta: "Pagamentos pendentes", valor: d.pagamentos?.pendentes ?? 0, tom: (d.pagamentos?.pendentes ?? 0) > 0 ? "aviso" : "sucesso", detalhe: "Aguardam validação" },
-            { etiqueta: "Alertas de segurança", valor: d.seguranca.alertas, tom: d.seguranca.alertas > 0 ? "erro" : "sucesso", detalhe: "Falhas de login 24 h" },
-          ].map((alerta) => (
-            <div key={alerta.etiqueta} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2.5">
-              <div>
-                <p className="text-xs font-medium text-content">{alerta.etiqueta}</p>
-                <p className="text-[11px] text-muted">{alerta.detalhe}</p>
-              </div>
-              <Selo tom={alerta.tom === "erro" ? "erro" : alerta.tom === "aviso" ? "aviso" : "sucesso"}>{alerta.valor}</Selo>
-            </div>
-          ))}
-        </div>
-      </Cartao>
-
-      <Cartao titulo="Top farmácias por receita" descricao="Classificação real por pagamentos confirmados. Sem dados fictícios.">
-        {topFarmacias.carregando ? <Carregando /> : !topFarmacias.dados?.dados.length ? (
-          <Vazio titulo="Sem dados" descricao="Ainda não existem farmácias com receita confirmada." />
-        ) : (
-          <ul className="divide-y divide-line/70">
-            {topFarmacias.dados.dados.map((farmacia, indice) => (
-              <li key={farmacia.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
-                <span className="flex items-center gap-2 min-w-0">
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-admin-green/15 text-[10px] font-bold text-admin-lime">{indice + 1}</span>
-                  <span className="truncate font-medium text-content">{farmacia.nome}</span>
-                </span>
-                <span className="flex shrink-0 items-center gap-3 text-muted">
-                  <span>{farmacia.subscricoes_activas} sub.</span>
-                  <span className="font-semibold text-content">{kz(farmacia.receita_confirmada_centavos)}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Cartao>
-
-      <DashboardCharts />
-
-      <div className="grid gap-4 lg:grid-cols-[1.1fr_.9fr]">
-        <Cartao titulo="Estado dos serviços" descricao="Verificação directa do ambiente em execução.">
-          <div className="grid gap-2 sm:grid-cols-2">
-            {d.servicos.map((servico) => (
-              <div key={servico.nome} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2.5">
-                <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-content">
-                  <Server className="h-3.5 w-3.5 shrink-0 text-admin-green" />
-                  <span className="truncate">{servico.nome}</span>
-                </span>
-                <Selo tom={servico.estado === "operacional" ? "sucesso" : servico.estado === "local" ? "info" : "aviso"}>
-                  {servico.estado}
-                </Selo>
-              </div>
-            ))}
-          </div>
-        </Cartao>
-
-        <Cartao titulo="Actividade recente" descricao="Auditoria da administração da plataforma.">
-          {d.eventos.length === 0 ? (
-            <Vazio titulo="Sem actividade registada" descricao="As acções da administração aparecem aqui." />
-          ) : (
-            <ul className="divide-y divide-line/70">
-              {d.eventos.map((evento) => (
-                <li key={evento.id} className="flex items-start gap-2 py-2.5 text-xs">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-admin-green" />
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-content">{evento.acao.replace(/\./g, " · ")}</p>
-                    <p className="text-[11px] text-muted">
-                      {evento.utilizador_nome ?? "Sistema"} · {dataHoraAO(evento.criado_em)}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Cartao>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          ["Isolamento por tenant", "As consultas operacionais continuam limitadas à empresa.", ShieldCheck],
-          ["Sem dados clínicos", "O portal não mostra receitas, vendas, stock ou documentos fiscais.", LockKeyhole],
-          ["Acesso excepcional", "Concessões de suporte têm prazo máximo de 24 horas.", Activity],
-          ["Sessão curta", "A sessão administrativa expira ao fim de 4 horas.", KeyRound],
-        ].map(([titulo, detalhe, Icone]) => (
-          <div key={String(titulo)} className="rounded-xl border border-line bg-surface px-3.5 py-3">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-content">
-              <Icone className="h-3.5 w-3.5 text-admin-green" /> {String(titulo)}
-            </p>
-            <p className="mt-1 text-[11px] leading-relaxed text-muted">{String(detalhe)}</p>
-          </div>
-        ))}
-      </div>
-    </Pagina>
-  );
+  return <PainelExecutivo />;
 }
 
 /* -------------------------------- FARMÁCIAS ------------------------------- */
@@ -2834,6 +2640,7 @@ export default function Admin() {
             {aba === "notificacoes" && <SecaoNotificacoes aoNavegar={irPara} />}
             {aba === "integracoes" && <SecaoIntegracoes />}
             {aba === "configuracoes" && <SecaoConfiguracoes />}
+            {aba === "perfil" && <MeuPerfil />}
             {aba === "auditoria" && <SecaoAuditoria />}
             {aba === "monitorizacao" && <SecaoMonitorizacao />}
             {aba === "backups" && <SecaoBackups />}

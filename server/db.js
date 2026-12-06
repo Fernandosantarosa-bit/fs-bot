@@ -37,6 +37,14 @@ garantirColuna("categorias", "margem_percentagem", "REAL NOT NULL DEFAULT 0");
 db.exec("UPDATE empresas SET estado = 'aprovada' WHERE estado IS NULL OR estado = '';");
 
 garantirColuna("utilizadores", "email_confirmado", "INTEGER NOT NULL DEFAULT 0");
+/* Meu Perfil */
+garantirColuna("utilizadores", "avatar_url", "TEXT");
+garantirColuna("utilizadores", "nome_apresentacao", "TEXT");
+garantirColuna("utilizadores", "departamento", "TEXT");
+garantirColuna("utilizadores", "idioma", "TEXT");
+garantirColuna("utilizadores", "email_pendente", "TEXT");
+garantirColuna("utilizadores", "token_email_pendente_hash", "TEXT");
+garantirColuna("utilizadores", "token_email_pendente_expira_em", "TEXT");
 garantirColuna("utilizadores", "token_confirmacao_hash", "TEXT");
 garantirColuna("utilizadores", "token_expira_em", "TEXT");
 garantirColuna("utilizadores", "tentativas_reenvio", "INTEGER NOT NULL DEFAULT 0");

@@ -19,7 +19,7 @@ export interface Empresa {
 export interface Sessao {
   token: string;
   ambito: "farmacia" | "plataforma";
-  utilizador: { id: string; nome: string; email: string };
+  utilizador: { id: string; nome: string; email: string; avatar_url?: string | null };
   empresa: Empresa;
   papel: string;
   permissoes: string[];

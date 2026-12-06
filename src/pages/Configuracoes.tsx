@@ -111,6 +111,23 @@ export default function Configuracoes() {
 
       <div className="grid gap-3 lg:grid-cols-2">
         <Cartao
+          titulo="Meu Perfil"
+          descricao="Fotografia, nome, contactos e informações da sua conta."
+          acao={
+            <Link to="/app/perfil">
+              <Botao variante="secundario" className="px-2.5 py-1.5 text-xs">Abrir</Botao>
+            </Link>
+          }
+        >
+          <p className="text-[13px] text-content">
+            {sessao.utilizador.nome} · {sessao.utilizador.email}
+          </p>
+          <p className="mt-1 text-[11px] text-muted">
+            Actualize a sua fotografia, nome, telefone e idioma. O cargo e as permissões não são alteráveis aqui.
+          </p>
+        </Cartao>
+
+        <Cartao
           titulo="Empresa"
           descricao="Dados fiscais e de contacto usados nos documentos."
           acao={

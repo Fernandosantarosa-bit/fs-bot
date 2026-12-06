@@ -297,3 +297,112 @@
   .recibo-a4 { width: 190mm; }
   .sem-impressao { display: none !important; }
 }
+
+/* ------------------------------------------------------------------------ */
+/* Painéis executivos (apenas Dashboard da farmácia e SecçãoDashboard FS).    */
+/* Tema escuro premium isolado: as variáveis semânticas só mudam dentro de    */
+/* .painel-escuro, pelo que nenhum outro módulo altera a sua identidade.      */
+/* ------------------------------------------------------------------------ */
+
+.painel-escuro {
+  --surface: 13 28 24;
+  --surface-2: 17 36 31;
+  --surface-3: 25 50 43;
+  --content: 234 246 240;
+  --muted: 152 176 166;
+  --faint: 112 138 128;
+  --line: 33 61 52;
+  --app: 5 15 12;
+  --sombra: 0 0 0;
+  color-scheme: dark;
+  color: rgb(var(--content));
+  border-radius: 26px;
+  border: 1px solid rgb(255 255 255 / 0.07);
+  padding: clamp(12px, 1.6vw, 22px);
+  background:
+    radial-gradient(760px 340px at 2% -12%, rgba(16, 185, 129, 0.18), transparent 62%),
+    radial-gradient(680px 320px at 98% -8%, rgba(56, 189, 248, 0.14), transparent 58%),
+    linear-gradient(168deg, #06120f 0%, #071521 58%, #061019 100%);
+  box-shadow: 0 40px 90px -60px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+.painel-escuro ::selection {
+  background: rgba(16, 185, 129, 0.32);
+}
+
+.cartao-premium {
+  position: relative;
+  border: 1px solid rgb(255 255 255 / 0.07);
+  border-radius: 20px;
+  background: linear-gradient(158deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.012) 55%, rgba(255, 255, 255, 0.03));
+  box-shadow: 0 24px 60px -40px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.28s ease, box-shadow 0.28s ease;
+}
+
+.cartao-premium::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(320px 120px at 10% 0%, rgba(16, 185, 129, 0.14), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+
+.cartao-premium:hover {
+  transform: translateY(-3px);
+  border-color: rgba(16, 185, 129, 0.34);
+  box-shadow: 0 32px 70px -42px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(16, 185, 129, 0.16);
+}
+
+.cartao-premium:hover::after {
+  opacity: 1;
+}
+
+.entrada-painel {
+  animation: entrada-painel 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes entrada-painel {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+.barra-painel > span {
+  transform-origin: left center;
+  animation: barra-painel 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes barra-painel {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.grupo-painel-corpo {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  opacity: 0;
+}
+
+.grupo-painel-corpo[data-aberto="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.grupo-painel-corpo > div {
+  overflow: hidden;
+  min-height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cartao-premium,
+  .cartao-premium::after,
+  .entrada-painel,
+  .barra-painel > span,
+  .grupo-painel-corpo {
+    animation: none !important;
+    transition: none !important;
+  }
+}
