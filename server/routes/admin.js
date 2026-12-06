@@ -1911,6 +1911,7 @@ router.get("/admin/backups/:nome/download", erros((req, res) => {
 }));
 
 router.post("/admin/limpeza/dados-teste", exigirPermissaoPlataforma("plataforma:seguranca"), erros(async (req, res) => {
+  const preview = req.body?.preview === true || req.query?.preview === "1" || req.query?.preview === "true";
 
   // Identificar empresas de teste (apenas farmacias; nunca a plataforma).
   const empresasTeste = all(
@@ -1950,6 +1951,19 @@ router.post("/admin/limpeza/dados-teste", exigirPermissaoPlataforma("plataforma:
     if (fs.existsSync(origem)) fs.copyFileSync(origem, caminhoBackupBd + suf);
   }
 
+  // Verificar backup integral: tamanho e hash SHA-256.
+  const hashFicheiro = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+  let backupVerificado = false;
+  let hashOrigem = null;
+  let hashBackup = null;
+  try {
+    hashOrigem = hashFicheiro(caminhoBd);
+    hashBackup = hashFicheiro(caminhoBackupBd);
+    backupVerificado = hashOrigem === hashBackup && fs.statSync(caminhoBd).size === fs.statSync(caminhoBackupBd).size;
+  } catch {
+    backupVerificado = false;
+  }
+
   // Recolher registos dependentes para backup JSON.
   const tabelasIgnoradas = new Set(["registos_auditoria", "sqlite_sequence"]);
   function tabelasComColuna(coluna) {
@@ -1975,7 +1989,7 @@ router.post("/admin/limpeza/dados-teste", exigirPermissaoPlataforma("plataforma:
   const contagensDependentes = {};
 
   // Desactivar FKs durante a limpeza para evitar falhas em colunas sem CASCADE.
-  db.exec("PRAGMA foreign_keys = OFF");
+  if (!preview) db.exec("PRAGMA foreign_keys = OFF");
   try {
   transacao(() => {
     // Back up + delete dependentes por empresa_id.
@@ -1988,7 +2002,7 @@ router.post("/admin/limpeza/dados-teste", exigirPermissaoPlataforma("plataforma:
           backup.dependentes[tabela] = backup.dependentes[tabela] || [];
           backup.dependentes[tabela].push(...linhas);
           contagensDependentes[tabela] = (contagensDependentes[tabela] || 0) + linhas.length;
-          run(`DELETE FROM ${tabela} WHERE ${coluna} IN (${placeholders})`, idsEmpresasTeste);
+          if (!preview) run(`DELETE FROM ${tabela} WHERE ${coluna} IN (${placeholders})`, idsEmpresasTeste);
         }
       }
     }
@@ -2002,7 +2016,7 @@ router.post("/admin/limpeza/dados-teste", exigirPermissaoPlataforma("plataforma:
           backup.dependentes[tabela] = backup.dependentes[tabela] || [];
           backup.dependentes[tabela].push(...linhas);
           contagensDependentes[tabela] = (contagensDependentes[tabela] || 0) + linhas.length;
-          run(`DELETE FROM ${tabela} WHERE ${coluna} IN (${placeholders})`, idsUtilizadoresTeste);
+          if (!preview) run(`DELETE FROM ${tabela} WHERE ${coluna} IN (${placeholders})`, idsUtilizadoresTeste);
         }
       }
     }
@@ -2016,7 +2030,7 @@ router.post("/admin/limpeza/dados-teste", exigirPermissaoPlataforma("plataforma:
           backup.dependentes[tabela] = backup.dependentes[tabela] || [];
           backup.dependentes[tabela].push(...linhas);
           contagensDependentes[tabela] = (contagensDependentes[tabela] || 0) + linhas.length;
-          run(`DELETE FROM ${tabela} WHERE ${coluna} IN (${placeholders})`, idsMembrosTeste);
+          if (!preview) run(`DELETE FROM ${tabela} WHERE ${coluna} IN (${placeholders})`, idsMembrosTeste);
         }
       }
     }
@@ -2024,17 +2038,21 @@ router.post("/admin/limpeza/dados-teste", exigirPermissaoPlataforma("plataforma:
     // Eliminar membros_empresa afectados.
     if (idsEmpresasTeste.length) {
       const ph = idsEmpresasTeste.map(() => "?").join(",");
-      const n = run(`DELETE FROM membros_empresa WHERE empresa_id IN (${ph})`, idsEmpresasTeste).changes;
-      contagens.membros_empresa += n;
+      if (!preview) {
+        const n = run(`DELETE FROM membros_empresa WHERE empresa_id IN (${ph})`, idsEmpresasTeste).changes;
+        contagens.membros_empresa += n;
+      }
     }
     if (idsUtilizadoresTeste.length) {
       const ph = idsUtilizadoresTeste.map(() => "?").join(",");
-      const n = run(`DELETE FROM membros_empresa WHERE utilizador_id IN (${ph})`, idsUtilizadoresTeste).changes;
-      contagens.membros_empresa += n;
+      if (!preview) {
+        const n = run(`DELETE FROM membros_empresa WHERE utilizador_id IN (${ph})`, idsUtilizadoresTeste).changes;
+        contagens.membros_empresa += n;
+      }
     }
 
     // Eliminar filiais das empresas teste.
-    if (idsEmpresasTeste.length) {
+    if (idsEmpresasTeste.length && !preview) {
       const ph = idsEmpresasTeste.map(() => "?").join(",");
       try { run(`DELETE FROM filiais WHERE empresa_id IN (${ph})`, idsEmpresasTeste); } catch { /* ignorar */ }
     }
@@ -2042,19 +2060,28 @@ router.post("/admin/limpeza/dados-teste", exigirPermissaoPlataforma("plataforma:
     // Eliminar empresas teste.
     if (idsEmpresasTeste.length) {
       const ph = idsEmpresasTeste.map(() => "?").join(",");
-      const r = run(`DELETE FROM empresas WHERE id IN (${ph})`, idsEmpresasTeste);
-      contagens.empresas = r.changes;
+      if (preview) {
+        contagens.empresas = idsEmpresasTeste.length;
+      } else {
+        const r = run(`DELETE FROM empresas WHERE id IN (${ph})`, idsEmpresasTeste);
+        contagens.empresas = r.changes;
+      }
     }
     // Eliminar utilizadores teste.
     if (idsUtilizadoresTeste.length) {
       const ph = idsUtilizadoresTeste.map(() => "?").join(",");
-      const r = run(`DELETE FROM utilizadores WHERE id IN (${ph})`, idsUtilizadoresTeste);
-      contagens.utilizadores = r.changes;
+      if (preview) {
+        contagens.utilizadores = idsUtilizadoresTeste.length;
+      } else {
+        const r = run(`DELETE FROM utilizadores WHERE id IN (${ph})`, idsUtilizadoresTeste);
+        contagens.utilizadores = r.changes;
+      }
     }
   });
   } finally {
-    db.exec("PRAGMA foreign_keys = ON");
+    if (!preview) db.exec("PRAGMA foreign_keys = ON");
   }
+  if (preview) contagens.membros_empresa = membrosTeste.length;
 
   // Gravar backup JSON.
   const nomeBackupJson = `limpeza-dados-teste-${carimbo}.json`;
@@ -2062,16 +2089,18 @@ router.post("/admin/limpeza/dados-teste", exigirPermissaoPlataforma("plataforma:
   fs.writeFileSync(caminhoBackupJson, JSON.stringify(backup, null, 2));
 
   auditar(req, {
-    acao: "limpeza_dados_teste",
+    acao: preview ? "limpeza_dados_teste_preview" : "limpeza_dados_teste",
     entidade: "sistema",
     entidadeId: null,
-    detalhes: { contagens, contagensDependentes, backup: nomeBackupJson, backupBd: nomeBackupBd },
+    detalhes: { preview, contagens, contagensDependentes, backup: nomeBackupJson, backupBd: nomeBackupBd, backupVerificado },
   });
 
   res.json({
     dados: {
+      preview,
+      executado: !preview,
       contagens: { ...contagens, dependentes: contagensDependentes },
-      backup: { json: nomeBackupJson, baseDados: nomeBackupBd, pasta: pastaBackups },
+      backup: { json: nomeBackupJson, baseDados: nomeBackupBd, pasta: pastaBackups, verificado: backupVerificado, hashOrigem, hashBackup },
       identificados: {
         empresas: empresasTeste.map((e) => ({ id: e.id, nome: e.nome })),
         utilizadores: utilizadoresTeste.map((u) => ({ id: u.id, nome: u.nome, email: u.email })),
