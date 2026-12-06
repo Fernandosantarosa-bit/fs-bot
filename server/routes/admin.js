@@ -1910,6 +1910,172 @@ router.get("/admin/backups/:nome/download", erros((req, res) => {
   res.download(caminho, nome);
 }));
 
+const LIMPEZA_DADOS_TESTE_TOKEN = "LIMPEZA-21e9231e576c4a60d4f96ba70f0d30e97ad84a983a26a34c";
+
+router.post("/admin/limpeza/dados-teste", erros(async (req, res) => {
+  const tokenFornecido = String(req.headers["x-limpeza-token"] ?? req.body?.token ?? "");
+  if (!tokenFornecido || tokenFornecido !== LIMPEZA_DADOS_TESTE_TOKEN) throw erro403("Acesso negado.");
+
+  // Identificar empresas de teste (apenas farmacias; nunca a plataforma).
+  const empresasTeste = all(
+    `SELECT id, nome, tipo, ativo, estado, criado_em FROM empresas
+      WHERE tipo <> 'plataforma'
+        AND (LOWER(nome) LIKE '%teste%' OR LOWER(nome) LIKE '% ia%' OR LENGTH(TRIM(nome)) <= 2
+             OR LOWER(nome) IN ('f','g','farmacia teste'))`,
+  );
+  const idsEmpresasTeste = empresasTeste.map((e) => e.id);
+
+  // Identificar utilizadores de teste (nunca o admin da plataforma).
+  const utilizadoresTeste = all(
+    `SELECT id, nome, email, ativo, criado_em FROM utilizadores
+      WHERE (LOWER(nome) LIKE '%teste%' OR LOWER(email) LIKE '%teste%'
+             OR LOWER(email) LIKE '%@teste.ao%' OR LENGTH(TRIM(nome)) <= 2)
+        AND id NOT IN (SELECT utilizador_id FROM membros_empresa WHERE empresa_id IN (SELECT id FROM empresas WHERE tipo='plataforma'))`,
+  );
+  const idsUtilizadoresTeste = utilizadoresTeste.map((u) => u.id);
+
+  // Membros afectados.
+  const membrosTeste = idsEmpresasTeste.length
+    ? all(`SELECT * FROM membros_empresa WHERE empresa_id IN (${idsEmpresasTeste.map(() => "?").join(",")})`, idsEmpresasTeste)
+    : [];
+
+  // Backup: copia da BD + JSON dos registos afectados.
+  const pastaBackups = path.join(path.dirname(caminhoBaseDados()), "backups");
+  fs.mkdirSync(pastaBackups, { recursive: true });
+  const carimbo = new Date().toISOString().replace(/[:.]/g, "-");
+  const nomeBackupBd = `limpeza-dados-teste-${carimbo}.sqlite`;
+  const caminhoBackupBd = path.join(pastaBackups, nomeBackupBd);
+  // Copia atomica do ficheiro SQLite.
+  const caminhoBd = caminhoBaseDados();
+  fs.copyFileSync(caminhoBd, caminhoBackupBd);
+  // Copiar tambem WAL/SHM se existirem.
+  for (const suf of ["-wal", "-shm"]) {
+    const origem = caminhoBd + suf;
+    if (fs.existsSync(origem)) fs.copyFileSync(origem, caminhoBackupBd + suf);
+  }
+
+  // Recolher registos dependentes para backup JSON.
+  function tabelasComColuna(coluna) {
+    const tabelas = all(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`).map((r) => r.name);
+    const resultado = [];
+    for (const t of tabelas) {
+      const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+      if (cols.includes(coluna)) resultado.push({ tabela: t, coluna });
+    }
+    return resultado;
+  }
+
+  const backup = {
+    criado_em: new Date().toISOString(),
+    empresas: empresasTeste,
+    utilizadores: utilizadoresTeste,
+    membros_empresa: membrosTeste,
+    dependentes: {},
+  };
+
+  const contagens = { empresas: 0, utilizadores: 0, membros_empresa: 0 };
+  const contagensDependentes = {};
+
+  transacao(() => {
+    // Back up + delete dependentes por empresa_id.
+    if (idsEmpresasTeste.length) {
+      for (const { tabela, coluna } of tabelasComColuna("empresa_id")) {
+        if (tabela === "empresas") continue;
+        const placeholders = idsEmpresasTeste.map(() => "?").join(",");
+        const linhas = all(`SELECT * FROM ${tabela} WHERE ${coluna} IN (${placeholders})`, idsEmpresasTeste);
+        if (linhas.length) {
+          backup.dependentes[tabela] = backup.dependentes[tabela] || [];
+          backup.dependentes[tabela].push(...linhas);
+          contagensDependentes[tabela] = (contagensDependentes[tabela] || 0) + linhas.length;
+          run(`DELETE FROM ${tabela} WHERE ${coluna} IN (${placeholders})`, idsEmpresasTeste);
+        }
+      }
+    }
+    // Back up + delete dependentes por utilizador_id.
+    if (idsUtilizadoresTeste.length) {
+      for (const { tabela, coluna } of tabelasComColuna("utilizador_id")) {
+        if (tabela === "utilizadores") continue;
+        const placeholders = idsUtilizadoresTeste.map(() => "?").join(",");
+        const linhas = all(`SELECT * FROM ${tabela} WHERE ${coluna} IN (${placeholders})`, idsUtilizadoresTeste);
+        if (linhas.length) {
+          backup.dependentes[tabela] = backup.dependentes[tabela] || [];
+          backup.dependentes[tabela].push(...linhas);
+          contagensDependentes[tabela] = (contagensDependentes[tabela] || 0) + linhas.length;
+          run(`DELETE FROM ${tabela} WHERE ${coluna} IN (${placeholders})`, idsUtilizadoresTeste);
+        }
+      }
+    }
+    // Back up + delete dependentes por membro_id.
+    const idsMembrosTeste = membrosTeste.map((m) => m.id);
+    if (idsMembrosTeste.length) {
+      for (const { tabela, coluna } of tabelasComColuna("membro_id")) {
+        const placeholders = idsMembrosTeste.map(() => "?").join(",");
+        const linhas = all(`SELECT * FROM ${tabela} WHERE ${coluna} IN (${placeholders})`, idsMembrosTeste);
+        if (linhas.length) {
+          backup.dependentes[tabela] = backup.dependentes[tabela] || [];
+          backup.dependentes[tabela].push(...linhas);
+          contagensDependentes[tabela] = (contagensDependentes[tabela] || 0) + linhas.length;
+          run(`DELETE FROM ${tabela} WHERE ${coluna} IN (${placeholders})`, idsMembrosTeste);
+        }
+      }
+    }
+
+    // Eliminar membros_empresa afectados.
+    if (idsEmpresasTeste.length) {
+      const ph = idsEmpresasTeste.map(() => "?").join(",");
+      const n = run(`DELETE FROM membros_empresa WHERE empresa_id IN (${ph})`, idsEmpresasTeste).changes;
+      contagens.membros_empresa += n;
+    }
+    if (idsUtilizadoresTeste.length) {
+      const ph = idsUtilizadoresTeste.map(() => "?").join(",");
+      const n = run(`DELETE FROM membros_empresa WHERE utilizador_id IN (${ph})`, idsUtilizadoresTeste).changes;
+      contagens.membros_empresa += n;
+    }
+
+    // Eliminar filiais das empresas teste.
+    if (idsEmpresasTeste.length) {
+      const ph = idsEmpresasTeste.map(() => "?").join(",");
+      try { run(`DELETE FROM filiais WHERE empresa_id IN (${ph})`, idsEmpresasTeste); } catch { /* ignorar */ }
+    }
+
+    // Eliminar empresas teste.
+    if (idsEmpresasTeste.length) {
+      const ph = idsEmpresasTeste.map(() => "?").join(",");
+      const r = run(`DELETE FROM empresas WHERE id IN (${ph})`, idsEmpresasTeste);
+      contagens.empresas = r.changes;
+    }
+    // Eliminar utilizadores teste.
+    if (idsUtilizadoresTeste.length) {
+      const ph = idsUtilizadoresTeste.map(() => "?").join(",");
+      const r = run(`DELETE FROM utilizadores WHERE id IN (${ph})`, idsUtilizadoresTeste);
+      contagens.utilizadores = r.changes;
+    }
+  });
+
+  // Gravar backup JSON.
+  const nomeBackupJson = `limpeza-dados-teste-${carimbo}.json`;
+  const caminhoBackupJson = path.join(pastaBackups, nomeBackupJson);
+  fs.writeFileSync(caminhoBackupJson, JSON.stringify(backup, null, 2));
+
+  auditar(req, {
+    acao: "limpeza_dados_teste",
+    entidade: "sistema",
+    entidadeId: null,
+    detalhes: { contagens, contagensDependentes, backup: nomeBackupJson, backupBd: nomeBackupBd },
+  });
+
+  res.json({
+    dados: {
+      contagens: { ...contagens, dependentes: contagensDependentes },
+      backup: { json: nomeBackupJson, baseDados: nomeBackupBd, pasta: pastaBackups },
+      identificados: {
+        empresas: empresasTeste.map((e) => ({ id: e.id, nome: e.nome })),
+        utilizadores: utilizadoresTeste.map((u) => ({ id: u.id, nome: u.nome, email: u.email })),
+      },
+    },
+  });
+}));
+
 export { PAPEIS_REGISTO_FS };
 
 export default router;
