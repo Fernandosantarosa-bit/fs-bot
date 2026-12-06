@@ -19,6 +19,7 @@ router.get("/vendas", exigirPermissao("vendas:ler"), assegurar((req, res) => {
       desde: req.query.desde ?? null,
       ate: req.query.ate ?? null,
       estado: req.query.estado ?? null,
+      termo: req.query.q ?? null,
       limite: req.query.limite ?? 100,
     }),
   });

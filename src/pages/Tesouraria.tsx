@@ -101,6 +101,15 @@ export default function Tesouraria() {
         { chave: "descricao", titulo: "Descrição" },
         { chave: "metodo", titulo: "Método" },
         {
+          chave: "pago",
+          titulo: "Estado",
+          render: (item) => (
+            <Selo tom={Number(item.pago) === 1 ? "sucesso" : "aviso"}>
+              {Number(item.pago) === 1 ? "Pago" : "Pendente"}
+            </Selo>
+          ),
+        },
+        {
           chave: "valor_centavos",
           titulo: "Valor",
           className: "text-right",
@@ -112,8 +121,10 @@ export default function Tesouraria() {
       campos={[
         { nome: "descricao", etiqueta: "Descrição", obrigatorio: true, lugar: "Ex.: Renda do espaço" },
         { nome: "categoria", etiqueta: "Categoria", obrigatorio: true, lugar: "Ex.: Instalações" },
-        { nome: "valor_centavos", etiqueta: "Valor (Kz)", tipo: "dinheiro", obrigatorio: true, lugar: "0,00" },
-        { nome: "data_despesa", etiqueta: "Data", tipo: "data", obrigatorio: true },
+        { nome: "valorCentavos", etiqueta: "Valor (Kz)", tipo: "dinheiro", obrigatorio: true, lugar: "0,00" },
+        { nome: "dataDespesa", etiqueta: "Data", tipo: "data", obrigatorio: true },
+        { nome: "pago", etiqueta: "Despesa já paga", tipo: "checkbox" },
+        { nome: "dataPagamento", etiqueta: "Data de pagamento", tipo: "data" },
         {
           nome: "metodo",
           etiqueta: "Método de pagamento",

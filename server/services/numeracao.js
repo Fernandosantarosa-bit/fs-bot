@@ -4,6 +4,7 @@ const PREFIXOS = {
   venda: "VND", compra: "CMP", transferencia: "TRF", ajuste: "AJU", receita: "RCT", despesa: "DSP",
   requisicao: "REQ", recepcao: "REC", fatura_fornecedor: "FTF", pagamento_fornecedor: "PGF",
   devolucao_fornecedor: "DVF", devolucao_venda: "DVV", cliente: "CLI", inventario: "INV",
+  ocorrencia: "OCV",
 };
 
 /** Gera numeracao sequencial por empresa/filial/ano. Deve correr dentro de uma transacao. */

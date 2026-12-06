@@ -136,6 +136,7 @@ export const PERMISSOES_POR_PAPEL = {
     "lotes:ler", "lotes:escrever",
     "pos:escrever", "pos:autorizar", "pos:devolver", "pos:confirmar_pagamento",
     "vendas:ler", "vendas:anular", "faturacao:ler",
+    "vendas:ocorrencias:ler", "vendas:ocorrencias:criar", "vendas:ocorrencias:aprovar",
     "caixa:ler", "caixa:escrever", "tesouraria:ler", "tesouraria:escrever",
     "contabilidade:ler", "recursos_humanos:ler", "recursos_humanos:escrever",
     "receitas:ler", "receitas:escrever", "controlados:ler", "controlados:escrever",
@@ -152,6 +153,7 @@ export const PERMISSOES_POR_PAPEL = {
     "fornecedores:ler", "compras:ler", "stock:ler", "stock:aprovar", "lotes:ler",
     "pos:escrever", "pos:autorizar", "pos:devolver", "pos:confirmar_pagamento",
     "vendas:ler", "faturacao:ler", "caixa:ler", "receitas:ler", "receitas:escrever",
+    "vendas:ocorrencias:ler", "vendas:ocorrencias:criar", "vendas:ocorrencias:aprovar",
     "controlados:ler", "controlados:escrever", "seguradoras:ler",
     "relatorios:ler", "relatorios:stock", "sincronizacao:ler", "ia:ler", "fiscal:ler",
   ],
@@ -161,6 +163,7 @@ export const PERMISSOES_POR_PAPEL = {
     "dashboard:ler", "pesquisa:ler", "medicamentos:ler", "clientes:ler",
     "stock:ler", "lotes:ler", "pos:escrever", "vendas:ler", "receitas:ler",
     "caixa:ler", "relatorios:stock",
+    "vendas:ocorrencias:ler", "vendas:ocorrencias:criar",
   ],
 
   /**
@@ -207,6 +210,7 @@ export const PERMISSOES_POR_PAPEL = {
     ...BASE, "clientes:ler", "pos:escrever", "vendas:ler", "faturacao:ler",
     "stock:ler", "lotes:ler",
     "caixa:ler", "caixa:escrever", "receitas:ler",
+    "vendas:ocorrencias:ler", "vendas:ocorrencias:criar",
   ],
 
   // Contabilista: leitura financeira e fiscal, sem operações clínicas/POS.
@@ -214,6 +218,7 @@ export const PERMISSOES_POR_PAPEL = {
     "dashboard:ler", "pesquisa:ler", "medicamentos:ler",
     "fornecedores:ler", "compras:ler", "compras:financeiro", "compras:pagar",
     "stock:ler", "lotes:ler", "vendas:ler", "faturacao:ler",
+    "vendas:ocorrencias:ler",
     "caixa:ler", "tesouraria:ler", "tesouraria:escrever", "contabilidade:ler",
     "relatorios:ler", "relatorios:financeiro", "auditoria:ler",
     "fiscal:ler", "fiscal:escrever", "fiscal:validar", "sincronizacao:ler",
@@ -229,6 +234,7 @@ export const PERMISSOES_POR_PAPEL = {
   auditor: [
     "pesquisa:ler", "medicamentos:ler", "fornecedores:ler", "stock:ler", "lotes:ler",
     "vendas:ler", "faturacao:ler", "caixa:ler", "tesouraria:ler", "contabilidade:ler",
+    "vendas:ocorrencias:ler",
     "recursos_humanos:ler", "receitas:ler", "seguradoras:ler",
     "relatorios:ler", "relatorios:stock", "relatorios:financeiro",
     "auditoria:ler", "fiscal:ler", "utilizadores:ler",

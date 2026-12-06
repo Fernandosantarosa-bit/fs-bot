@@ -1,5 +1,7 @@
 import {
-  BarChart3, BookOpen, Boxes, Building2, CalendarClock, ClipboardPlus, HelpCircle, LayoutDashboard,
+  BarChart3,
+  TrendingUp,
+  FileWarning, BookOpen, Boxes, Building2, CalendarClock, ClipboardPlus, HelpCircle, LayoutDashboard,
   Pill, ReceiptText, ScanLine, Send, Settings2, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles,
   Tag, Truck, Upload, UserCog, Users, Wallet, BadgeCheck, Tags, CreditCard,
 } from "lucide-react";
@@ -38,6 +40,7 @@ export const NAVEGACAO: Grupo[] = [
     itens: [
       { para: "/app/pos", etiqueta: "Ponto de Venda (POS)", icone: ScanLine, permissao: "pos:escrever", destaque: true },
       { para: "/app/vendas", etiqueta: "Vendas", icone: Tag, permissao: "vendas:ler" },
+      { para: "/app/ocorrencias", etiqueta: "Ocorrências de Vendas", icone: FileWarning, permissao: "vendas:ocorrencias:ler" },
     ],
   },
   {
@@ -78,6 +81,7 @@ export const NAVEGACAO: Grupo[] = [
     itens: [
       { para: "/app/rh", etiqueta: "Recursos Humanos", icone: UserCog, permissao: "recursos_humanos:ler" },
       { para: "/app/relatorios", etiqueta: "Relatórios e Análises", icone: BarChart3, permissao: "relatorios:ler" },
+      { para: "/app/lucros", etiqueta: "Lucros e Rentabilidade", icone: TrendingUp, permissao: "relatorios:ler" },
       { para: "/app/configuracoes", etiqueta: "Configurações e Segurança", icone: Settings2, permissao: "empresas:ler" },
       { para: "/app/assinatura", etiqueta: "Assinatura e planos", icone: CreditCard, permissao: "configuracoes:ler" },
     ],

@@ -27,6 +27,8 @@ import Clientes from "./pages/Clientes";
 import ClientePerfil from "./pages/ClientePerfil";
 import Fornecedores from "./pages/Fornecedores";
 import Relatorios from "./pages/Relatorios";
+import Lucros from "./pages/Lucros";
+import Ocorrencias from "./pages/Ocorrencias";
 import Auditoria from "./pages/Auditoria";
 import Filiais from "./pages/Filiais";
 import Utilizadores from "./pages/Utilizadores";
@@ -124,6 +126,8 @@ export default function App() {
         <Route path="clientes/:id" element={<ClientePerfil />} />
         <Route path="fornecedores" element={<Fornecedores />} />
         <Route path="relatorios" element={<Relatorios />} />
+        <Route path="lucros" element={<Lucros />} />
+        <Route path="ocorrencias" element={<Ocorrencias />} />
         <Route path="auditoria" element={<Auditoria />} />
         <Route path="filiais" element={<Filiais />} />
         <Route path="utilizadores" element={<Utilizadores />} />

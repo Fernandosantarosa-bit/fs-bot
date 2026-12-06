@@ -13,6 +13,7 @@ import rotasStockInteligente from "./routes/stock-inteligente.js";
 import rotasStockControl from "./routes/stock-control.js";
 import rotasOperacoes from "./routes/operacoes.js";
 import rotasVendas from "./routes/vendas.js";
+import rotasOcorrencias from "./routes/ocorrencias.js";
 import rotasRelatorios from "./routes/relatorios.js";
 import rotasSync from "./routes/sync.js";
 import rotasModulos from "./routes/modulos.js";
@@ -173,6 +174,7 @@ app.use(
   rotasStockControl,
   rotasStockInteligente,
   rotasOperacoes,
+  rotasOcorrencias,
   rotasVendas,
   rotasRelatorios,
   rotasSync,

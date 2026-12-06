@@ -124,10 +124,15 @@ export function obterVenda(empresaId, vendaId) {
   return venda;
 }
 
-export function listarVendas(empresaId, filialId, { desde = null, ate = null, estado = null, limite = 100 } = {}) {
+export function listarVendas(empresaId, filialId, { desde = null, ate = null, estado = null, termo = null, limite = 100 } = {}) {
   const filtros = ["v.empresa_id = ?"];
   const params = [empresaId];
   if (filialId) { filtros.push("v.filial_id = ?"); params.push(filialId); }
+  if (termo) {
+    const q = `%${String(termo).trim()}%`;
+    filtros.push("(v.numero LIKE ? OR IFNULL(c.nome,'') LIKE ? OR IFNULL(u.nome,'') LIKE ?)");
+    params.push(q, q, q);
+  }
   if (desde) { filtros.push("date(v.criado_em) >= date(?)"); params.push(desde); }
   if (ate) { filtros.push("date(v.criado_em) <= date(?)"); params.push(ate); }
   if (estado) { filtros.push("v.estado = ?"); params.push(estado); }

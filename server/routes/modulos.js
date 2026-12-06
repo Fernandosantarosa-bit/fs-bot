@@ -67,6 +67,8 @@ recursoCrud(router, {
     { nome: "dataDespesa", coluna: "data_despesa", tipo: "data", obrigatorio: true },
     { nome: "metodo", max: 30, omissao: "dinheiro" },
     { nome: "referencia", max: 80 },
+    { nome: "pago", tipo: "booleano", omissao: 0 },
+    { nome: "dataPagamento", coluna: "data_pagamento", tipo: "data" },
   ],
 });
 

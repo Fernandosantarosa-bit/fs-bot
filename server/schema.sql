@@ -1789,3 +1789,54 @@ CREATE TABLE IF NOT EXISTS mensagens_fs_respostas (
   criado_em TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_mensagens_fs_respostas_msg ON mensagens_fs_respostas (mensagem_id, criado_em);
+
+-- ---------------------------------------------------------------------------
+-- GESTÃO DE OCORRÊNCIAS DE VENDAS
+-- Correcções, trocas e devoluções com pedido, aprovação e rasto completo.
+-- A venda original nunca é alterada: as operações geram documentos ligados.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS ocorrencias_venda (
+  id                         TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  empresa_id                 TEXT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+  filial_id                  TEXT NOT NULL REFERENCES filiais(id),
+  venda_id                   TEXT NOT NULL REFERENCES vendas(id),
+  numero                     TEXT NOT NULL,
+  tipo                       TEXT NOT NULL, -- correcao | troca | devolucao
+  estado                     TEXT NOT NULL DEFAULT 'pendente', -- pendente | executada | rejeitada
+  motivo                     TEXT NOT NULL,
+  descricao                  TEXT,
+  total_devolvido_centavos   INTEGER NOT NULL DEFAULT 0,
+  total_novo_centavos        INTEGER NOT NULL DEFAULT 0,
+  diferenca_centavos         INTEGER NOT NULL DEFAULT 0, -- >0 a pagar, <0 a reembolsar
+  metodo                     TEXT,
+  pagamento_centavos         INTEGER NOT NULL DEFAULT 0,
+  reembolso_centavos         INTEGER NOT NULL DEFAULT 0,
+  reembolso_estado           TEXT NOT NULL DEFAULT 'nao_aplicavel', -- nao_aplicavel | pendente | confirmado
+  devolucao_id               TEXT REFERENCES devolucoes_venda(id),
+  venda_nova_id              TEXT REFERENCES vendas(id),
+  solicitado_por             TEXT REFERENCES utilizadores(id),
+  solicitado_nome            TEXT,
+  decidido_por               TEXT REFERENCES utilizadores(id),
+  decidido_nome              TEXT,
+  decidido_em                TEXT,
+  observacoes                TEXT,
+  operacao_id                TEXT,
+  criado_em                  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  actualizado_em             TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ocorrencias_empresa ON ocorrencias_venda (empresa_id, filial_id, criado_em);
+CREATE INDEX IF NOT EXISTS idx_ocorrencias_venda ON ocorrencias_venda (venda_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ocorrencias_operacao ON ocorrencias_venda (empresa_id, operacao_id);
+
+CREATE TABLE IF NOT EXISTS ocorrencias_venda_itens (
+  id                      TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  ocorrencia_id           TEXT NOT NULL REFERENCES ocorrencias_venda(id) ON DELETE CASCADE,
+  papel                   TEXT NOT NULL DEFAULT 'devolvido', -- devolvido | novo
+  item_venda_id           TEXT REFERENCES itens_venda(id),
+  medicamento_id          TEXT NOT NULL REFERENCES medicamentos(id),
+  lote_id                 TEXT REFERENCES lotes(id),
+  quantidade              INTEGER NOT NULL CHECK (quantidade > 0),
+  preco_unitario_centavos INTEGER NOT NULL DEFAULT 0,
+  total_centavos          INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ocorrencias_itens ON ocorrencias_venda_itens (ocorrencia_id);
