@@ -1,10 +1,10 @@
-# LUGAFARMA 1.0
+# LUGAFARMA SOFT
 
 **Gestão Farmacêutica Inteligente** — ERP farmacêutico da **FS TRADING — Soluções Inteligentes**,
 pensado para o mercado angolano: valores em kwanzas (AOA), fuso horário `Africa/Luanda` e interface
 em português.
 
-Esta é a primeira versão funcional: autenticação, dashboard, medicamentos, categorias, clientes,
+O produto é desenvolvido para farmácias e armazéns de medicamentos farmacêuticos. Esta é a versão funcional documentada neste repositório: autenticação, dashboard, medicamentos, categorias, clientes,
 fornecedores, compras, stock por lote, lotes e validade, POS, vendas, caixa, filiais, utilizadores,
 relatórios e auditoria — com persistência real numa base de dados relacional.
 
@@ -56,7 +56,7 @@ Ver `.env.example`:
 
 ### Primeiro acesso (sem dados de demonstração)
 
-O LUGAFARMA **não inclui dados fictícios**. A base de dados é criada vazia e apenas apresenta
+O LUGAFARMA SOFT **não inclui dados fictícios**. A base de dados é criada vazia e apenas apresenta
 informação proveniente de operações reais.
 
 1. Abrir a aplicação e escolher **Criar conta** na página de entrada.
@@ -116,7 +116,7 @@ O comando cria a empresa de plataforma se ainda não existir, a conta e o víncu
 Se o email já pertencer a uma conta de farmácia, o provisionamento é recusado para evitar
 transformar silenciosamente uma conta existente numa conta global.
 
-## Módulos do LUGAFARMA 1.0
+## Módulos do LUGAFARMA SOFT
 
 | # | Módulo | Rota |
 | --- | --- | --- |
