@@ -1,16 +1,19 @@
 {
   "id": "/",
-  "name": "LUGAFARMA — Gestão Farmacêutica",
-  "short_name": "LUGAFARMA",
-  "description": "ERP farmacêutico da FS TRADING para gestão de stock, validades, vendas, facturação e operação farmacêutica em Angola.",
+  "name": "Projecto Futuro do Amanhã – FS TRADING",
+  "short_name": "Futuro do Amanhã",
+  "description": "Formação em criação de aplicativos, websites e sites com Inteligência Artificial.",
   "lang": "pt-AO",
-  "start_url": "/app",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#FFFFFF",
-  "theme_color": "#0B3D0B",
-  "categories": ["business", "productivity", "medical"],
+  "theme_color": "#081B3A",
+  "categories": [
+    "education",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "/icons/icon.svg",
