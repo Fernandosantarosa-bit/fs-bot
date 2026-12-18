@@ -1,12 +1,10 @@
 {
-  "name": "farmgest",
+  "name": "projecto-futuro-do-amanha",
   "private": true,
   "version": "1.0.0",
-  "engines": {
-    "node": ">=22.0.0"
-  },
+  "engines": { "node": ">=22.0.0" },
   "type": "module",
-  "description": "LUGAFARMA 1.0 - ERP farmaceutico (FS TRADING)",
+  "description": "Plataforma de inscrições e formação em tecnologia e inteligência artificial — FS TRADING",
   "scripts": {
     "dev": "concurrently -k -n API,WEB -c blue,green \"node server/index.js\" \"vite --host 0.0.0.0\"",
     "dev:api": "node server/index.js",
